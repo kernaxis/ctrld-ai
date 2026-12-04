@@ -1,0 +1,123 @@
+# Configuration
+
+ctrld-ai is configured only through environment variables. The configuration
+is validated as a whole at startup: every problem is reported at once on
+stderr, and the process exits with status `2` without serving anything.
+Non-fatal inconsistencies are logged as warnings once logging is set up.
+
+Secret values never appear in errors, warnings or logs.
+
+## Conventions
+
+- Booleans accept `true`/`false`, `True`/`False`, `TRUE`/`FALSE`, `t`/`f`
+  and `1`/`0`. An empty or unset boolean is `false`.
+- Every boolean defaults to `false`: `CONTROLD_ENABLE_*` turns on an opt-in
+  feature, `CONTROLD_DISABLE_*` turns off a feature that is on by default.
+- Unknown `CONTROLD_*` variables are ignored with a warning, which catches
+  typos such as `CONTROLD_API_TOKEN_WRTIE`.
+
+## HTTP server
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MCP_HOST` | `0.0.0.0` | Listen address: an IP address (IPv4 or IPv6) or a hostname. |
+| `MCP_PORT` | `8080` | Listen port, `1`–`65535`. |
+| `MCP_PATH` | `/mcp` | Path of the MCP endpoint. Must start with `/`, be a clean path (no trailing slash, `..`, query or fragment) and not be `/`, `/healthz` or `/readyz`. |
+
+The MCP endpoint itself is mounted in a later phase; see the
+[roadmap](roadmap.md).
+
+`/healthz` and `/readyz` are served on the same port, answer `GET` and `HEAD`
+only, and never require authentication. See [Health endpoints](#health-endpoints).
+
+## Inbound authentication
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `MCP_AUTH_MODE` | `token` | `token` requires a static bearer token from MCP clients. `none` disables inbound authentication. |
+| `MCP_AUTH_TOKEN` | — | Required with `token` mode. At least 32 characters, no whitespace, and different from both Control D tokens. |
+
+Use `none` only behind a gateway that authenticates clients itself. It is
+logged as a warning at every start, and a configured `MCP_AUTH_TOKEN` is then
+ignored with a warning.
+
+Generate a token with, for example:
+
+```bash
+openssl rand -hex 32
+```
+
+## Control D tokens and write access
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CONTROLD_API_TOKEN_READ` | — | **Required.** Control D API token with read-only access, used for every read. |
+| `CONTROLD_API_TOKEN_WRITE` | — | Control D API token with write access. Setting it enables write tools. |
+| `CONTROLD_DISABLE_WRITE` | `false` | Ignore `CONTROLD_API_TOKEN_WRITE` and stay read-only, without removing the token from the deployment. |
+| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Additionally allow destructive operations (deletions, bulk changes). Requires writes to be enabled. |
+
+Rules enforced at startup:
+
+- The READ and WRITE tokens must be different. Reads never fall back to the
+  WRITE token, and writes never use the READ token.
+- `CONTROLD_ENABLE_DESTRUCTIVE=true` without an active WRITE token is an error,
+  not a silent no-op.
+- `CONTROLD_ENABLE_WRITE` is not a setting: writes follow from the WRITE
+  token's presence. If set, it is reported as a warning and has no effect.
+
+Write and destructive tools arrive in a later phase; in this version both
+flags are validated and reported, but no tool uses them yet.
+
+## Analytics and DNS verdicts
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `CONTROLD_DISABLE_ANALYTICS` | `false` | Turn off the Analytics API client and its tools. |
+| `CONTROLD_ANALYTICS_HOST` | auto | Override the Analytics host, as `<region>.analytics.controld.com`. By default it is discovered from the account's `stats_endpoint`. Ignored, with a warning, when analytics is disabled. |
+| `CONTROLD_DISABLE_DOH_VERDICT` | `false` | Turn off live DNS verdicts. |
+
+The DNS verdict source queries the Control D DNS-over-HTTPS resolver
+(`dns.controld.com`) with an extension that is **not part of the official
+API**. It needs outbound HTTPS to `dns.controld.com`, sends no API token, and
+asks the resolver not to log the test queries. That opt-out was observed to
+work but is not contractually guaranteed. Disable the source if that is not
+acceptable. See [decisions](decisions.md#dns-verdicts-are-enabled-by-default).
+
+## Logging
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `LOG_LEVEL` | `info` | `debug`, `info`, `warn` (or `warning`), `error`. |
+| `LOG_FORMAT` | `json` | `json` or `text`. Logs go to stderr. |
+
+Every HTTP request gets a correlation ID. A caller-supplied `X-Request-ID` of
+1–128 characters from `A-Z a-z 0-9 . _ : -` is reused; anything else is
+replaced by a random ID. The ID is returned in the `X-Request-ID` response
+header and logged as `request_id`.
+
+Access log lines contain the method, path (never the query string), status,
+response size, duration and remote address. Health probes are logged at
+`debug` only.
+
+## Health endpoints
+
+| Path | Response |
+|------|----------|
+| `/healthz` | `200 {"status":"ok"}` while the process is serving. |
+| `/readyz` | `200 {"status":"ready"}` while serving, `503 {"status":"shutting_down"}` once shutdown has started. |
+
+On `SIGINT` or `SIGTERM`, the server stops accepting connections and gives
+in-flight requests up to 15 seconds before closing them.
+
+Readiness is not a load-balancer drain signal: the listener closes as soon as
+shutdown starts, so most probes see a refused connection rather than the
+`503`. Deployments that need connection draining should add a pre-stop delay
+in the orchestrator.
+
+## Minimal example
+
+```bash
+export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"
+export CONTROLD_API_TOKEN_READ="<read-only Control D API token>"
+./ctrld-ai
+```

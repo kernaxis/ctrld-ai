@@ -10,7 +10,7 @@ Status legend: `planned` · `in progress` · `done`.
 | Phase | Scope | Status |
 |-------|-------|--------|
 | P0 | Control D API discovery (Management and Analytics) | done |
-| P1 | Foundation: module layout, configuration, logging, health, CI | planned |
+| P1 | Foundation: module layout, configuration, logging, health, CI | done |
 | P2 | Streamable HTTP transport and inbound bearer authentication | planned |
 | P3 | Management, Analytics and DoH verdict clients, read/write separation | planned |
 | P4 | Read-only MCP tools | planned |
@@ -32,8 +32,8 @@ These apply to every phase.
   features are registered only when the Analytics client is enabled and
   usable.
 - **DoH verdict as a third, unofficial source.** The endpoint resolver's
-  verdict extension is isolated in its own package, disabled by default behind
-  its own flag, sends no API token, and is always labeled as unofficial in tool
+  verdict extension is isolated in its own package, enabled by default with its
+  own opt-out flag, sends no API token, and is always labeled as unofficial in tool
   output. Diagnostics must remain useful without it.
 - **Evidence over documentation.** Where observed behavior contradicts the
   Control D documentation (for example custom-rule precedence), the observed

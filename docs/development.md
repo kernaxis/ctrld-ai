@@ -1,0 +1,42 @@
+# Development
+
+## Requirements
+
+- Go 1.26 (the exact toolchain is pinned in `go.mod`; with `GOTOOLCHAIN=auto`
+  an older local Go downloads it).
+- [golangci-lint](https://golangci-lint.run/) v2.15.0 or later, for `make lint`.
+- [govulncheck](https://pkg.go.dev/golang.org/x/vuln/cmd/govulncheck), for `make vuln`.
+- A C toolchain for `make test`: the race detector needs cgo.
+
+## Common tasks
+
+| Command | Purpose |
+|---------|---------|
+| `make build` | Build `./ctrld-ai` with the version stamped from git. |
+| `make test` | Run all tests with the race detector. |
+| `make lint` | Run golangci-lint with `.golangci.yml`. |
+| `make vuln` | Scan reachable dependencies for known vulnerabilities. |
+| `make check` | Formatting, vet, lint, tests and build, as in CI. |
+
+## Layout
+
+| Path | Contents |
+|------|----------|
+| `cmd/ctrld-ai` | Entry point: flags, configuration, signals. |
+| `internal/config` | Environment parsing and validation; the redacting `Secret` type. |
+| `internal/logging` | slog logger construction. |
+| `internal/httpserver` | HTTP server, health probes, correlation IDs, access log, graceful shutdown. |
+| `docs/controld-api` | Observed behavior of the Control D APIs. |
+
+## Continuous integration
+
+- `CI` (`.github/workflows/ci.yml`): gofmt, `go vet`, golangci-lint,
+  `go test -race`, build. The `ci-success` job aggregates results for branch
+  protection.
+- `Security checks` (`.github/workflows/security.yml`): workflow lint and
+  audit, govulncheck, and the workflow script tests, selected by
+  `.github/scripts/workflow_changes.py` and run in full nightly.
+- Dependabot updates Go modules and GitHub Actions on the 1st and 15th of each
+  month, after a 7-day cooldown.
+
+Every third-party action is pinned to a full commit SHA.
