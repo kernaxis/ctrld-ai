@@ -9,7 +9,7 @@ Status legend: `planned` · `in progress` · `done`.
 
 | Phase | Scope | Status |
 |-------|-------|--------|
-| P0 | Control D API discovery (Management and Analytics) | planned |
+| P0 | Control D API discovery (Management and Analytics) | in progress |
 | P1 | Foundation: module layout, configuration, logging, health, CI | planned |
 | P2 | Streamable HTTP transport and inbound bearer authentication | planned |
 | P3 | Management API client, Analytics API client, read/write separation | planned |
