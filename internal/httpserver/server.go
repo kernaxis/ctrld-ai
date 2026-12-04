@@ -33,8 +33,12 @@ type Server struct {
 	shutdownTimeout time.Duration
 }
 
-// New builds a server listening on addr once started.
-func New(addr string, logger *slog.Logger) *Server {
+// New builds a server listening on addr once started. proxies may be nil,
+// which trusts no forwarding header.
+func New(addr string, logger *slog.Logger, proxies *ProxyResolver) *Server {
+	if proxies == nil {
+		proxies = NewProxyResolver(nil)
+	}
 	s := &Server{
 		logger:          logger,
 		mux:             http.NewServeMux(),
@@ -45,7 +49,7 @@ func New(addr string, logger *slog.Logger) *Server {
 	s.mux.HandleFunc("GET "+config.ReadyzPath, s.readyz)
 	s.srv = &http.Server{
 		Addr:              addr,
-		Handler:           observe(logger, s.mux),
+		Handler:           observe(logger, proxies, s.mux),
 		ReadHeaderTimeout: readHeaderTimeout,
 		IdleTimeout:       idleTimeout,
 		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),

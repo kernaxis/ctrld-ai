@@ -1,0 +1,73 @@
+# Security
+
+This page describes what ctrld-ai trusts, what it protects and where the
+limits are. Settings are in [configuration](configuration.md).
+
+## Trust boundaries
+
+| Boundary | Protection |
+|----------|------------|
+| MCP clients → ctrld-ai | Static bearer token (`MCP_AUTH_MODE=token`), or an external gateway (`none`). |
+| Browsers → ctrld-ai | Cross-origin request rejection. |
+| ctrld-ai → Control D | Separate READ and WRITE API tokens; writes only when the WRITE token is configured. |
+| Operators → logs | Secrets are redacted on every output path; tool arguments are not logged. |
+
+## Inbound authentication
+
+In `token` mode every request to the MCP endpoint must carry
+`Authorization: Bearer <MCP_AUTH_TOKEN>`.
+
+- The received and expected tokens are hashed with SHA-256 and compared in
+  constant time, so timing reveals neither content nor length.
+- A request without credentials, with another scheme, with several
+  `Authorization` headers or with a wrong token gets `401` and a
+  `WWW-Authenticate: Bearer realm="ctrld-ai"` challenge (with
+  `error="invalid_token"` for a wrong token, per RFC 6750).
+- Every rejection is logged at `warn` with its reason, the request ID and the
+  resolved client address, which is suitable for fail2ban-style tooling. The
+  token is never logged or echoed.
+- `/healthz` and `/readyz` are never authenticated.
+
+Verification is pluggable: other mechanisms (OAuth, JWT) are planned as
+additional verifiers behind the same middleware.
+
+`MCP_AUTH_MODE=none` mounts no authentication at all. Use it only behind a
+gateway that authenticates clients, and do not expose the listener directly.
+
+## Browser-originated requests
+
+Cross-origin requests from browsers (detected with `Sec-Fetch-Site` and
+`Origin`) are rejected with `403`, so a web page cannot drive the server
+through a visitor's browser. Non-browser MCP clients send neither header and
+are unaffected.
+
+The MCP SDK's DNS-rebinding guard is turned off. That guard rejects requests
+that reach a loopback listener with a non-loopback `Host` header, which is
+exactly what a reverse proxy on the same host sends. In `token` mode the guard
+adds nothing: a rebinding page cannot know the token.
+
+**Residual risk:** in `none` mode, on a machine where a browser runs and the
+server listens without a gateway in front, a malicious page can reach the
+server through DNS rebinding. The cross-origin check does not stop it, since
+the request looks same-origin to the browser. Do not run `none` mode that way.
+
+## Request limits
+
+- MCP request bodies are limited to 4 MiB (`413` beyond).
+- Request headers must arrive within 10 seconds; idle keep-alive connections
+  are closed after 120 seconds.
+
+## Client addresses in logs
+
+Logged client addresses honor `X-Forwarded-For` only from peers listed in
+`MCP_TRUSTED_PROXIES`, so a client cannot choose the address that appears in
+logs, and a trusted proxy is never reported as the client. These addresses
+are used for observability only; no access decision depends on them. Details
+in [configuration](configuration.md#client-addresses).
+
+## Unofficial DNS verdicts
+
+The DoH verdict source sends no credential, needs egress to
+`dns.controld.com`, and relies on a no-log option that was observed to work
+but is not contractually guaranteed. See
+[decisions](decisions.md#dns-verdicts-are-enabled-by-default).

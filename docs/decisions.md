@@ -38,3 +38,23 @@ to keep test queries out of the account's activity log.
 **Consequences.** Deployments need egress to `dns.controld.com`. Tool output
 always labels these verdicts as unofficial, and diagnostics must still work,
 with less precision, when the source is disabled or stops working.
+
+## The MCP transport is stateless
+
+**Decision.** The Streamable HTTP endpoint runs in stateless mode with JSON
+responses: no `Mcp-Session-Id`, no server-to-client requests.
+
+**Context.** Stateful sessions allow elicitation and sampling, but tie a client
+to one server process. Some MCP clients do not support elicitation anyway
+(ChatGPT, in the maintainer's experience).
+
+**Rationale.** Every request is self-contained, so the server can restart or
+scale without breaking clients, and reverse proxies need no SSE settings. No
+planned feature requires a server-to-client request.
+
+**Consequences.** Tools must not rely on elicitation or sampling. Confirmation
+of destructive operations uses a two-step pattern instead: a first call
+returns a preview and a short-lived confirmation token bound to the
+arguments, and a second call with that token performs the change. Switching
+to stateful mode later is a transport option plus session affinity behind
+load balancers.

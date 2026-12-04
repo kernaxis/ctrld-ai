@@ -23,9 +23,11 @@ Secret values never appear in errors, warnings or logs.
 | `MCP_HOST` | `0.0.0.0` | Listen address: an IP address (IPv4 or IPv6) or a hostname. |
 | `MCP_PORT` | `8080` | Listen port, `1`–`65535`. |
 | `MCP_PATH` | `/mcp` | Path of the MCP endpoint. Must start with `/`, be a clean path (no trailing slash, `..`, query or fragment) and not be `/`, `/healthz` or `/readyz`. |
+| `MCP_TRUSTED_PROXIES` | — | Comma-separated IP addresses or CIDR prefixes of reverse proxies whose `X-Forwarded-For` header is believed. Empty trusts nobody. See [Client addresses](#client-addresses). |
 
-The MCP endpoint itself is mounted in a later phase; see the
-[roadmap](roadmap.md).
+The MCP endpoint speaks Streamable HTTP in stateless mode: clients send
+JSON-RPC requests with `POST` and receive JSON responses. There is no
+`Mcp-Session-Id` and `GET` returns `405`. Request bodies are limited to 4 MiB.
 
 `/healthz` and `/readyz` are served on the same port, answer `GET` and `HEAD`
 only, and never require authentication. See [Health endpoints](#health-endpoints).
@@ -36,6 +38,10 @@ only, and never require authentication. See [Health endpoints](#health-endpoints
 |----------|---------|-------------|
 | `MCP_AUTH_MODE` | `token` | `token` requires a static bearer token from MCP clients. `none` disables inbound authentication. |
 | `MCP_AUTH_TOKEN` | — | Required with `token` mode. At least 32 characters, no whitespace, and different from both Control D tokens. |
+
+Clients send `Authorization: Bearer <token>`. Rejections answer `401` with a
+`WWW-Authenticate: Bearer realm="ctrld-ai"` challenge. See
+[security](security.md#inbound-authentication).
 
 Use `none` only behind a gateway that authenticates clients itself. It is
 logged as a warning at every start, and a configured `MCP_AUTH_TOKEN` is then
@@ -66,7 +72,8 @@ Rules enforced at startup:
   token's presence. If set, it is reported as a warning and has no effect.
 
 Write and destructive tools arrive in a later phase; in this version both
-flags are validated and reported, but no tool uses them yet.
+flags are validated and reported by the `get_server_info` tool, but no tool
+uses them yet.
 
 ## Analytics and DNS verdicts
 
@@ -90,14 +97,40 @@ acceptable. See [decisions](decisions.md#dns-verdicts-are-enabled-by-default).
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn` (or `warning`), `error`. |
 | `LOG_FORMAT` | `json` | `json` or `text`. Logs go to stderr. |
 
-Every HTTP request gets a correlation ID. A caller-supplied `X-Request-ID` of
+Every HTTP request and every MCP call gets a correlation ID. A caller-supplied `X-Request-ID` of
 1–128 characters from `A-Z a-z 0-9 . _ : -` is reused; anything else is
 replaced by a random ID. The ID is returned in the `X-Request-ID` response
 header and logged as `request_id`.
 
 Access log lines contain the method, path (never the query string), status,
-response size, duration and remote address. Health probes are logged at
-`debug` only.
+response size, `duration_ms`, `client_ip` and `peer_addr`. Health probes are
+logged at `debug` only.
+
+Each MCP request is logged once more as `mcp request`, with the JSON-RPC
+method, the tool name for tool calls, `outcome` (`ok`, `tool_error` or
+`protocol_error`), `request_id` and `client_ip`. Tool calls are logged at
+`info`, other methods at `debug`. Tool arguments are never logged.
+
+Rejected authentication is logged at `warn` as `authentication rejected`,
+with the reason, `request_id` and `client_ip`, never the token.
+
+### Client addresses
+
+`client_ip` is the address to use for log analysis and ban tooling;
+`peer_addr` is the raw TCP peer, which is the reverse proxy when there is one.
+
+- If the peer is not in `MCP_TRUSTED_PROXIES`, `X-Forwarded-For` is ignored and
+  `client_ip` is the peer. A client cannot choose its logged address.
+- If the peer is trusted, `X-Forwarded-For` (all header lines, in order) is
+  read from right to left, skipping trusted addresses. The first untrusted
+  address is the client. A malformed entry stops the walk at the last valid
+  hop.
+- IPv4-mapped IPv6 addresses are logged in IPv4 form and match IPv4 prefixes.
+
+`0.0.0.0/0` or `::/0` is accepted with a warning: it makes every client's
+logged address spoofable. The `Forwarded` header (RFC 7239) is not read.
+
+`client_ip` is for observability only. No access decision depends on it.
 
 ## Health endpoints
 

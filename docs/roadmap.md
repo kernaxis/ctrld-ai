@@ -11,7 +11,7 @@ Status legend: `planned` · `in progress` · `done`.
 |-------|-------|--------|
 | P0 | Control D API discovery (Management and Analytics) | done |
 | P1 | Foundation: module layout, configuration, logging, health, CI | done |
-| P2 | Streamable HTTP transport and inbound bearer authentication | planned |
+| P2 | Streamable HTTP transport and inbound bearer authentication | done |
 | P3 | Management, Analytics and DoH verdict clients, read/write separation | planned |
 | P4 | Read-only MCP tools | planned |
 | P5 | DNS analytics and diagnostic tools | planned |
@@ -43,6 +43,13 @@ These apply to every phase.
   types (a writer is only constructed when writes are enabled), and an HTTP
   transport bound to the READ token that rejects non-safe methods.
 - No automatic fallback from the READ token to the WRITE token.
+- Every logged client address goes through the trusted-proxy resolver
+  (`httpserver.ClientIPFromContext` and `httpserver.ClientIPAttr`), never
+  `http.Request.RemoteAddr` directly, so that a reverse proxy is never
+  reported, and banned, as the client.
+- The transport is stateless: no tool may depend on elicitation or sampling.
+  Destructive operations are confirmed with a two-step preview and signed
+  confirmation token (see `docs/decisions.md`).
 - Destructive operations require a dedicated opt-in on top of write enablement.
 - Secrets never appear in logs, MCP responses, metrics or health endpoints.
   DNS query data and tool arguments are not logged by default.
@@ -84,8 +91,9 @@ analysis, race tests, vulnerability scan).
 
 Streamable HTTP via the official MCP Go SDK, configurable host/port/path,
 constant-time static bearer token, explicit `none` mode for gateway-delegated
-authentication, request correlation IDs, per-call MCP logging, in-process MCP
-integration tests.
+authentication, request correlation IDs, trusted-proxy client address
+resolution for logs, per-call MCP logging, `get_server_info` tool, in-process
+MCP integration tests.
 
 ## P3 — Upstream clients
 

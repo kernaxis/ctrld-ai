@@ -25,7 +25,9 @@
 | `cmd/ctrld-ai` | Entry point: flags, configuration, signals. |
 | `internal/config` | Environment parsing and validation; the redacting `Secret` type. |
 | `internal/logging` | slog logger construction. |
-| `internal/httpserver` | HTTP server, health probes, correlation IDs, access log, graceful shutdown. |
+| `internal/httpserver` | HTTP server, health probes, correlation IDs, client address resolution, access log, graceful shutdown. |
+| `internal/auth` | Inbound authentication middleware and token verifiers. |
+| `internal/mcpserver` | MCP server, tools, Streamable HTTP endpoint; end-to-end tests. |
 | `docs/controld-api` | Observed behavior of the Control D APIs. |
 
 ## Continuous integration

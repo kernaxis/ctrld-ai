@@ -1,0 +1,102 @@
+// Package mcpserver builds the MCP server, its tools and its Streamable HTTP
+// endpoint.
+package mcpserver
+
+import (
+	"context"
+	"log/slog"
+	"net/http"
+	"time"
+
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/kernaxis/ctrld-ai/internal/config"
+	"github.com/kernaxis/ctrld-ai/internal/httpserver"
+)
+
+// Name identifies the server in the MCP handshake.
+const Name = "ctrld-ai"
+
+// BuildInfo describes the running binary.
+type BuildInfo struct {
+	Version   string
+	BuildDate string
+}
+
+// NewServer returns the MCP server with every tool enabled by cfg.
+func NewServer(cfg *config.Config, build BuildInfo, logger *slog.Logger) *mcp.Server {
+	s := mcp.NewServer(&mcp.Implementation{
+		Name:    Name,
+		Title:   "Control D",
+		Version: build.Version,
+	}, &mcp.ServerOptions{
+		Instructions: "Tools for inspecting a Control D account. Call get_server_info to see which capabilities this deployment enables.",
+		Logger:       sdkLogger(logger),
+	})
+	s.AddReceivingMiddleware(callLogger(logger))
+	registerServerInfo(s, cfg, build)
+	return s
+}
+
+// NewHandler returns the MCP endpoint, wrapped by cross-origin protection and
+// authn (outermost first: cross-origin, authentication, MCP).
+//
+// The transport is stateless: every request is self-contained, so the server
+// can be scaled or restarted without losing sessions. The cost is that no
+// server-to-client request (elicitation, sampling) is possible; tools must
+// not depend on them.
+//
+// The SDK's localhost Host-header check is disabled: it rejects a reverse
+// proxy on the same host that forwards to a loopback listener with its public
+// Host, which is the expected deployment. See docs/security.md.
+func NewHandler(s *mcp.Server, authn func(http.Handler) http.Handler, logger *slog.Logger) http.Handler {
+	h := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return s }, &mcp.StreamableHTTPOptions{
+		Stateless: true,
+		// Plain JSON responses: nothing is streamed in stateless mode, and it
+		// spares reverse proxies any SSE buffering configuration.
+		JSONResponse:               true,
+		DisableLocalhostProtection: true,
+		Logger:                     sdkLogger(logger),
+	})
+	return http.NewCrossOriginProtection().Handler(authn(h))
+}
+
+// callLogger writes one log line per MCP request. Tool arguments are never
+// logged: they can carry domains, addresses or other account data.
+func callLogger(logger *slog.Logger) mcp.Middleware {
+	return func(next mcp.MethodHandler) mcp.MethodHandler {
+		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+			start := time.Now()
+			res, err := next(ctx, method, req)
+
+			attrs := []slog.Attr{
+				slog.String("method", method),
+				slog.String("request_id", httpserver.RequestIDFromContext(ctx)),
+				httpserver.ClientIPAttr(httpserver.ClientIPFromContext(ctx)),
+				slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
+			}
+			level := slog.LevelDebug
+			if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
+				level = slog.LevelInfo
+				attrs = append(attrs, slog.String("tool", p.Name))
+			}
+			switch {
+			case err != nil:
+				level = slog.LevelWarn
+				attrs = append(attrs, slog.String("outcome", "protocol_error"), slog.String("error", err.Error()))
+			case isToolError(res):
+				level = slog.LevelWarn
+				attrs = append(attrs, slog.String("outcome", "tool_error"))
+			default:
+				attrs = append(attrs, slog.String("outcome", "ok"))
+			}
+			logger.LogAttrs(ctx, level, "mcp request", attrs...)
+			return res, err
+		}
+	}
+}
+
+func isToolError(res mcp.Result) bool {
+	r, ok := res.(*mcp.CallToolResult)
+	return ok && r != nil && r.IsError
+}

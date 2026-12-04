@@ -11,9 +11,11 @@ import (
 	"os/signal"
 	"syscall"
 
+	"github.com/kernaxis/ctrld-ai/internal/auth"
 	"github.com/kernaxis/ctrld-ai/internal/config"
 	"github.com/kernaxis/ctrld-ai/internal/httpserver"
 	"github.com/kernaxis/ctrld-ai/internal/logging"
+	"github.com/kernaxis/ctrld-ai/internal/mcpserver"
 )
 
 // Set at build time with -ldflags "-X main.version=... -X main.buildDate=...".
@@ -73,7 +75,15 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 	}
 	logger.Info("starting ctrld-ai", "version", version, "build_date", buildDate, "config", cfg)
 
-	srv := httpserver.New(cfg.ListenAddr(), logger)
+	authn, err := auth.Middleware(cfg, logger)
+	if err != nil {
+		logger.Error("cannot set up authentication", "error", err)
+		return exitRuntime
+	}
+	mcpSrv := mcpserver.NewServer(cfg, mcpserver.BuildInfo{Version: version, BuildDate: buildDate}, logger)
+
+	srv := httpserver.New(cfg.ListenAddr(), logger, httpserver.NewProxyResolver(cfg.TrustedProxies))
+	srv.Handle(cfg.MCPPath, mcpserver.NewHandler(mcpSrv, authn, logger))
 	if err := srv.ListenAndServe(ctx); err != nil {
 		logger.Error("server stopped with an error", "error", err)
 		return exitRuntime

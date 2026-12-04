@@ -7,9 +7,9 @@ analytics.
 
 ctrld-ai is not affiliated with Control D.
 
-> **Status: early development.** The current version provides the server
-> foundation only: configuration, logging and health endpoints. It does not
-> serve MCP tools yet. See the [roadmap](docs/roadmap.md).
+> **Status: early development.** The server, its authentication and the MCP
+> endpoint are in place, but the only tool so far is `get_server_info`.
+> Control D tools come next. See the [roadmap](docs/roadmap.md).
 
 ## Design goals
 
@@ -17,7 +17,8 @@ ctrld-ai is not affiliated with Control D.
   destructive operations a second explicit opt-in.
 - Separate clients for the Management API and the Analytics API, so an
   Analytics problem never degrades Management features.
-- Streamable HTTP transport with a static bearer token for inbound clients.
+- Stateless Streamable HTTP transport with a static bearer token for inbound
+  clients.
 - Secrets never reach logs or error messages.
 - Single static binary and a multi-arch container image.
 
@@ -35,11 +36,14 @@ export CONTROLD_API_TOKEN_READ="<read-only Control D API token>"
 ./ctrld-ai
 ```
 
-The server listens on `0.0.0.0:8080`. Check it with:
+The server listens on `0.0.0.0:8080` and serves MCP at `/mcp`. Check it with:
 
 ```bash
 curl -s localhost:8080/readyz
 ```
+
+Point your MCP client at `http://<host>:8080/mcp` with the header
+`Authorization: Bearer <MCP_AUTH_TOKEN>`, then call `get_server_info`.
 
 ## Essential settings
 
@@ -49,6 +53,7 @@ curl -s localhost:8080/readyz
 | `MCP_AUTH_TOKEN` | — | Required. Bearer token MCP clients must send (32+ characters). |
 | `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set. |
 | `MCP_HOST` / `MCP_PORT` | `0.0.0.0` / `8080` | Listen address. |
+| `MCP_TRUSTED_PROXIES` | — | Reverse proxies whose `X-Forwarded-For` is believed in logs. |
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | Logging. |
 
 The complete reference, with validation rules, is in
@@ -57,6 +62,7 @@ The complete reference, with validation rules, is in
 ## Documentation
 
 - [Configuration](docs/configuration.md)
+- [Security](docs/security.md)
 - [Decisions](docs/decisions.md)
 - [Development](docs/development.md)
 - [Roadmap](docs/roadmap.md)

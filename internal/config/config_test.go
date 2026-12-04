@@ -282,3 +282,30 @@ func assertWarning(t *testing.T, warnings []string, want string) {
 	}
 	t.Errorf("warnings %q do not contain %q", warnings, want)
 }
+
+func TestLoadTrustedProxies(t *testing.T) {
+	cfg, warnings, err := load(t, map[string]string{"MCP_TRUSTED_PROXIES": " 10.0.0.1/8, 192.0.2.7 ,fd00::/8,, ::ffff:198.51.100.1, 10.0.0.0/8"})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	got := prefixStrings(cfg.TrustedProxies)
+	want := []string{"10.0.0.0/8", "192.0.2.7/32", "fd00::/8", "198.51.100.1/32"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("TrustedProxies = %v, want %v", got, want)
+	}
+	if len(warnings) != 0 {
+		t.Errorf("warnings = %v", warnings)
+	}
+
+	_, warnings, err = load(t, map[string]string{"MCP_TRUSTED_PROXIES": "0.0.0.0/0"})
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+	assertWarning(t, warnings, "every peer is trusted")
+
+	for _, bad := range []string{"10.0.0.0/33", "proxy.local", "10.0.0.1:80", "fe80::1%eth0", "::ffff:10.0.0.0/104"} {
+		if _, _, err := load(t, map[string]string{"MCP_TRUSTED_PROXIES": bad}); err == nil {
+			t.Errorf("MCP_TRUSTED_PROXIES=%q accepted", bad)
+		}
+	}
+}

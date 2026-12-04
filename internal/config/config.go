@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net"
+	"net/netip"
 	"path"
 	"regexp"
 	"slices"
@@ -56,6 +57,10 @@ type Config struct {
 	AuthMode  AuthMode
 	AuthToken Secret
 
+	// TrustedProxies lists the peers whose X-Forwarded-For header is believed
+	// when resolving client addresses for logs. Empty trusts nobody.
+	TrustedProxies []netip.Prefix
+
 	ReadToken  Secret
 	WriteToken Secret
 
@@ -91,6 +96,7 @@ func (c *Config) LogValue() slog.Value {
 		slog.String("listen", c.ListenAddr()),
 		slog.String("mcp_path", c.MCPPath),
 		slog.String("auth_mode", string(c.AuthMode)),
+		slog.Any("trusted_proxies", prefixStrings(c.TrustedProxies)),
 		slog.Bool("write_enabled", c.WriteEnabled),
 		slog.Bool("destructive_enabled", c.DestructiveEnabled),
 		slog.Bool("analytics_enabled", c.AnalyticsEnabled),
@@ -107,6 +113,7 @@ const (
 	envPort               = "MCP_PORT"
 	envPath               = "MCP_PATH"
 	envAuthMode           = "MCP_AUTH_MODE"
+	envTrustedProxies     = "MCP_TRUSTED_PROXIES"
 	envAuthToken          = "MCP_AUTH_TOKEN" //nolint:gosec // G101: a variable name, not a credential.
 	envReadToken          = "CONTROLD_API_TOKEN_READ"
 	envWriteToken         = "CONTROLD_API_TOKEN_WRITE"
@@ -150,6 +157,8 @@ func Load(environ []string) (*Config, []string, error) {
 	cfg.Port = l.port(envPort, defaultPort)
 	l.validateHost(cfg.Host)
 	l.validateMCPPath(cfg.MCPPath)
+
+	cfg.TrustedProxies = l.trustedProxies(envTrustedProxies)
 
 	cfg.AuthMode = AuthMode(strings.ToLower(l.str(envAuthMode, string(AuthModeToken))))
 	cfg.AuthToken = l.secret(envAuthToken)
@@ -310,6 +319,59 @@ func (l *loader) logLevel(name string) slog.Level {
 		l.fail("%s must be one of debug, info, warn, error, got %q", name, raw)
 		return slog.LevelInfo
 	}
+}
+
+// trustedProxies parses a comma-separated list of IP addresses and CIDR
+// prefixes. A bare address is a single-host prefix.
+func (l *loader) trustedProxies(name string) []netip.Prefix {
+	raw := strings.TrimSpace(l.env[name])
+	if raw == "" {
+		return nil
+	}
+	var out []netip.Prefix
+	for _, item := range strings.Split(raw, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		var prefix netip.Prefix
+		if strings.Contains(item, "/") {
+			p, err := netip.ParsePrefix(item)
+			if err != nil {
+				l.fail("%s: %q is not a valid IP address or CIDR prefix", name, item)
+				continue
+			}
+			prefix = p.Masked()
+		} else {
+			a, err := netip.ParseAddr(item)
+			if err != nil || a.Zone() != "" {
+				l.fail("%s: %q is not a valid IP address or CIDR prefix", name, item)
+				continue
+			}
+			a = a.Unmap()
+			prefix = netip.PrefixFrom(a, a.BitLen())
+		}
+		if prefix.Addr().Is4In6() {
+			// Peers are compared in unmapped form; a mapped prefix would never match.
+			l.fail("%s: %q is an IPv4-mapped IPv6 prefix; write the IPv4 form", name, item)
+			continue
+		}
+		if prefix.Bits() == 0 {
+			l.warn("%s contains %s: every peer is trusted, so any client can choose the address that appears in logs", name, prefix)
+		}
+		if !slices.Contains(out, prefix) {
+			out = append(out, prefix)
+		}
+	}
+	return out
+}
+
+func prefixStrings(prefixes []netip.Prefix) []string {
+	out := make([]string, len(prefixes))
+	for i, p := range prefixes {
+		out[i] = p.String()
+	}
+	return out
 }
 
 func (l *loader) validateHost(host string) {

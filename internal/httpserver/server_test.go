@@ -36,7 +36,7 @@ func newTestServer(t *testing.T, level slog.Level) (*Server, *syncBuffer) {
 	t.Helper()
 	var logs syncBuffer
 	logger := slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: level}))
-	return New("127.0.0.1:0", logger), &logs
+	return New("127.0.0.1:0", logger, nil), &logs
 }
 
 // start serves on an ephemeral port and returns its base URL, a stop function

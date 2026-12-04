@@ -3,6 +3,7 @@ package httpserver
 import (
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"time"
 
 	"github.com/kernaxis/ctrld-ai/internal/config"
@@ -44,16 +45,19 @@ func (r *statusRecorder) Flush() {
 
 func (r *statusRecorder) Unwrap() http.ResponseWriter { return r.ResponseWriter }
 
-// observe assigns the correlation ID and writes one access log line per
-// request. Only the path is logged: query strings may carry user data.
-func observe(logger *slog.Logger, next http.Handler) http.Handler {
+// observe assigns the correlation ID, resolves the client address and writes
+// one access log line per request. Only the path is logged: query strings may
+// carry user data.
+func observe(logger *slog.Logger, proxies *ProxyResolver, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()
 		id := requestID(r)
+		clientIP := proxies.ClientIP(r)
 		w.Header().Set(RequestIDHeader, id)
 		rec := &statusRecorder{ResponseWriter: w}
 
-		next.ServeHTTP(rec, r.WithContext(withRequestID(r.Context(), id)))
+		ctx := withClientIP(withRequestID(r.Context(), id), clientIP)
+		next.ServeHTTP(rec, r.WithContext(ctx))
 
 		status := rec.status
 		if status == 0 {
@@ -71,7 +75,18 @@ func observe(logger *slog.Logger, next http.Handler) http.Handler {
 			slog.Int("status", status),
 			slog.Int64("bytes", rec.bytes),
 			slog.Float64("duration_ms", float64(time.Since(start).Microseconds())/1000),
-			slog.String("remote_addr", r.RemoteAddr),
+			ClientIPAttr(clientIP),
+			slog.String("peer_addr", r.RemoteAddr),
 		)
 	})
+}
+
+// ClientIPAttr renders a resolved client address for logs. Every log line that
+// carries a client address must use it, never r.RemoteAddr directly, so that
+// trusted proxies are not mistaken for clients.
+func ClientIPAttr(a netip.Addr) slog.Attr {
+	if !a.IsValid() {
+		return slog.String("client_ip", "unknown")
+	}
+	return slog.String("client_ip", a.String())
 }
