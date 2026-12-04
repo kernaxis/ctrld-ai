@@ -1,0 +1,24 @@
+{
+ "success": true,
+ "body": {
+  "types": {
+   "os": {
+    "name": "Operating System",
+    "icons": {
+     "desktop-linux": {
+      "name": "Linux"
+     }
+    }
+   },
+   "router": {
+    "name": "Router",
+    "setup_url": "https://docs.example/router",
+    "icons": {
+     "router": {
+      "name": "Generic"
+     }
+    }
+   }
+  }
+ }
+}

@@ -18,6 +18,13 @@
 | `make vuln` | Scan reachable dependencies for known vulnerabilities. |
 | `make check` | Formatting, vet, lint, tests and build, as in CI. |
 
+Live tests call the real Control D APIs with `GET` requests only and print
+no account data:
+
+```bash
+CONTROLD_API_TOKEN_READ=<read-only token> go test -tags live ./internal/controld/live/
+```
+
 ## Layout
 
 | Path | Contents |
@@ -28,6 +35,11 @@
 | `internal/httpserver` | HTTP server, health probes, correlation IDs, client address resolution, access log, graceful shutdown. |
 | `internal/auth` | Inbound authentication middleware and token verifiers. |
 | `internal/mcpserver` | MCP server, tools, Streamable HTTP endpoint; end-to-end tests. |
+| `internal/controld/upstream` | Shared upstream HTTP client: token-bound transports, rate limiting, retries, size limits, error kinds, health state. |
+| `internal/controld/management` | Management API: `Reader` (READ token) and `Writer` (WRITE token). |
+| `internal/controld/analytics` | Analytics API client and host discovery. |
+| `internal/controld/dohverdict` | Unofficial DoH verdict client. |
+| `internal/controld/live` | Read-only tests against the real APIs (`-tags live`). |
 | `docs/controld-api` | Observed behavior of the Control D APIs. |
 
 ## Continuous integration

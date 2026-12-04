@@ -1,0 +1,13 @@
+{
+ "success": true,
+ "body": {
+  "categories": [
+   {
+    "PK": "audio",
+    "name": "Audio",
+    "description": "Music",
+    "count": "25"
+   }
+  ]
+ }
+}

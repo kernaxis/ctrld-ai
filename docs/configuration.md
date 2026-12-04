@@ -71,6 +71,19 @@ Rules enforced at startup:
 - `CONTROLD_ENABLE_WRITE` is not a setting: writes follow from the WRITE
   token's presence. If set, it is reported as a warning and has no effect.
 
+At startup, each configured token is checked with one `GET /users`:
+
+- A token Control D refuses (`401` or `403`) stops the server with exit code
+  1, so a revoked or mistyped token fails the deployment instead of every
+  later tool call.
+- Any other failure (network error, timeout, Control D outage) is logged as a
+  warning and the server starts anyway. Readiness does not depend on
+  Control D.
+
+That check is the only read made with the WRITE token: its HTTP client
+otherwise refuses `GET` and `HEAD`, and the READ client refuses every other
+method.
+
 Write and destructive tools arrive in a later phase; in this version both
 flags are validated and reported by the `get_server_info` tool, but no tool
 uses them yet.
@@ -89,6 +102,27 @@ API**. It needs outbound HTTPS to `dns.controld.com`, sends no API token, and
 asks the resolver not to log the test queries. That opt-out was observed to
 work but is not contractually guaranteed. Disable the source if that is not
 acceptable. See [decisions](decisions.md#dns-verdicts-are-enabled-by-default).
+
+Analytics host discovery runs once at startup and is retried on use, at most
+every 30 seconds. A discovery failure is logged as a warning and never stops
+the server; Analytics tools then report the error. Only personal accounts were
+tested: Organization accounts are expected to work (the host comes from
+`org.stats_endpoint`) but are unverified.
+
+## Control D client limits
+
+These limits are built in and not configurable.
+
+| Client | Host | Rate (burst) | Timeout | Max response |
+|--------|------|--------------|---------|--------------|
+| Management | `api.controld.com` | 5/s (10) | 15 s | 8 MiB |
+| Analytics | `<region>.analytics.controld.com` | 2/s (5) | 30 s | 8 MiB |
+| DNS verdicts | `dns.controld.com` | 5/s (10) | 5 s | 64 KiB |
+
+Only `GET` and `HEAD` requests are retried, at most twice, on network errors, `429`,
+`502`, `503` and `504`, with jittered backoff; a `Retry-After` up to 10
+seconds is honored when it fits the request deadline. Redirects are never
+followed.
 
 ## Logging
 

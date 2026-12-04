@@ -1,0 +1,17 @@
+{
+ "success": true,
+ "body": {
+  "endpoints": [
+   {
+    "PK": "europe",
+    "title": "Europe",
+    "country_code": "EU"
+   },
+   {
+    "PK": "america",
+    "title": "America",
+    "country_code": "US"
+   }
+  ]
+ }
+}

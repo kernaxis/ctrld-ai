@@ -22,5 +22,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Structured logging with `log/slog` (JSON or text) and per-request
   correlation IDs.
 - `/healthz` and `/readyz` endpoints and graceful shutdown on `SIGINT`/`SIGTERM`.
+- Control D clients for the Management API, the Analytics API (with host
+  discovery from `stats_endpoint`) and the unofficial DoH verdict source, with
+  rate limiting, bounded retries for reads, response size limits and
+  per-client health state.
+- READ and WRITE tokens bound to HTTP clients that refuse the other side's
+  methods before any network I/O.
+- Startup check of the Control D tokens: a token refused with `401`/`403`
+  exits with code 1; network failures only warn.
 - CI (formatting, vet, golangci-lint, race tests, build) and security checks
   (workflow audit, govulncheck), with Dependabot.

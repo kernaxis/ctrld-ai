@@ -7,9 +7,10 @@ analytics.
 
 ctrld-ai is not affiliated with Control D.
 
-> **Status: early development.** The server, its authentication and the MCP
-> endpoint are in place, but the only tool so far is `get_server_info`.
-> Control D tools come next. See the [roadmap](docs/roadmap.md).
+> **Status: early development.** The server, its authentication, the MCP
+> endpoint and the Control D API clients are in place, but the only tool so
+> far is `get_server_info`. Control D tools come next. See the
+> [roadmap](docs/roadmap.md).
 
 ## Design goals
 

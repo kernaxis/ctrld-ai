@@ -9,7 +9,7 @@ limits are. Settings are in [configuration](configuration.md).
 |----------|------------|
 | MCP clients → ctrld-ai | Static bearer token (`MCP_AUTH_MODE=token`), or an external gateway (`none`). |
 | Browsers → ctrld-ai | Cross-origin request rejection. |
-| ctrld-ai → Control D | Separate READ and WRITE API tokens; writes only when the WRITE token is configured. |
+| ctrld-ai → Control D | Separate READ and WRITE API tokens, each bound to an HTTP client that only allows its own methods; writes only when the WRITE token is configured. |
 | Operators → logs | Secrets are redacted on every output path; tool arguments are not logged. |
 
 ## Inbound authentication
@@ -64,6 +64,19 @@ Logged client addresses honor `X-Forwarded-For` only from peers listed in
 logs, and a trusted proxy is never reported as the client. These addresses
 are used for observability only; no access decision depends on them. Details
 in [configuration](configuration.md#client-addresses).
+
+## Control D tokens
+
+- The READ token is sent only with `GET` and `HEAD`; the client refuses any
+  other method before sending anything. The WRITE token is sent only with
+  mutating methods, plus one `GET /users` at startup to check it. Neither
+  falls back to the other.
+- A token refused at startup stops the server (exit code 1). Upstream error
+  messages are truncated and stripped of control characters before they reach
+  logs or tool output; tokens never do.
+- Upstream redirects are not followed, so a token is never replayed to
+  another host. The Analytics host is validated against a strict pattern;
+  a host missing from the account's analytics regions is logged as a warning.
 
 ## Unofficial DNS verdicts
 

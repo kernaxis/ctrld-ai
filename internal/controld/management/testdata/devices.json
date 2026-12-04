@@ -1,0 +1,37 @@
+{
+ "success": true,
+ "body": {
+  "devices": [
+   {
+    "PK": "abc123def4",
+    "device_id": "abc123def4",
+    "name": "Laptop",
+    "icon": "desktop-linux",
+    "status": 1,
+    "stats": 2,
+    "learn_ip": 0,
+    "client_count": 1,
+    "ip_count": 0,
+    "ts": 1700000000,
+    "user": "usr0001",
+    "profile": {
+     "PK": "prof0001",
+     "name": "Home",
+     "updated": 1700000000
+    },
+    "resolvers": {
+     "uid": "abc123def4",
+     "doh": "https://dns.controld.com/abc123def4",
+     "dot": "abc123def4.dns.controld.com",
+     "v6": [
+      "2606:1a40::1"
+     ]
+    },
+    "parent_device": {
+     "device_id": "par0000001",
+     "client_id": "laptop"
+    }
+   }
+  ]
+ }
+}

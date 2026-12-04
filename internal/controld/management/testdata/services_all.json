@@ -1,0 +1,19 @@
+{
+ "success": true,
+ "body": {
+  "services": [
+   {
+    "PK": "spotify",
+    "name": "Spotify",
+    "category": "audio",
+    "id": "spotify",
+    "label": "",
+    "unlock_location": "",
+    "warning": "",
+    "locations": [
+     "US"
+    ]
+   }
+  ]
+ }
+}

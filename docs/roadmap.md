@@ -12,7 +12,7 @@ Status legend: `planned` · `in progress` · `done`.
 | P0 | Control D API discovery (Management and Analytics) | done |
 | P1 | Foundation: module layout, configuration, logging, health, CI | done |
 | P2 | Streamable HTTP transport and inbound bearer authentication | done |
-| P3 | Management, Analytics and DoH verdict clients, read/write separation | planned |
+| P3 | Management, Analytics and DoH verdict clients, read/write separation | done |
 | P4 | Read-only MCP tools | planned |
 | P5 | DNS analytics and diagnostic tools | planned |
 | P6 | Packaging, release automation, documentation | planned |
@@ -28,9 +28,10 @@ These apply to every phase.
 - **Two separate upstream clients.** The Management API client and the
   Analytics API client are distinct packages with their own configuration,
   error handling, rate limiting and health state. An Analytics failure or
-  incompatibility must never degrade Management features, and Analytics
-  features are registered only when the Analytics client is enabled and
-  usable.
+  incompatibility must never degrade Management features. Analytics tools are
+  registered when Analytics is enabled in the configuration; while the
+  Analytics host cannot be discovered they return an explicit error instead
+  of disappearing.
 - **DoH verdict as a third, unofficial source.** The endpoint resolver's
   verdict extension is isolated in its own package, enabled by default with its
   own opt-out flag, sends no API token, and is always labeled as unofficial in tool
@@ -40,8 +41,9 @@ These apply to every phase.
   behavior is implemented and the discrepancy is recorded in
   `docs/controld-api/`. Decoders tolerate missing, extra and polymorphic fields.
 - Read/write separation is enforced at three levels: tool registration, client
-  types (a writer is only constructed when writes are enabled), and an HTTP
-  transport bound to the READ token that rejects non-safe methods.
+  types (a writer is only constructed when writes are enabled), and HTTP
+  transports bound to each token: the READ transport rejects non-safe methods
+  and the WRITE transport rejects safe ones, both before any network I/O.
 - No automatic fallback from the READ token to the WRITE token.
 - Every logged client address goes through the trusted-proxy resolver
   (`httpserver.ClientIPFromContext` and `httpserver.ClientIPAttr`), never
@@ -105,6 +107,13 @@ pagination, client-side rate limiting and `Retry-After` handling, structured
 errors, bounded retries for idempotent requests only, response size limits,
 latency and error measurements. Tests against simulated HTTP servers using P0
 fixtures, including proof that writes are impossible in read-only mode.
+
+Outcome: `internal/controld/{upstream,management,analytics,dohverdict}`.
+Startup verifies the API tokens (`GET /users`). Measurements are structured
+logs and per-client health state; Prometheus metrics are deferred to P6 if
+wanted. The Management API has no pagination; Analytics activity pages are
+capped at 500 and report no total. Read-only live tests: `go test -tags live
+./internal/controld/live/`.
 
 ## P4 — Read-only tools
 
