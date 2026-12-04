@@ -153,6 +153,9 @@ label the result as a model, and prefer the DoH verdict when available.
 - `DELETE /profiles/{id}/rules/{hostname}` and `DELETE /devices/{id}` succeed
   without a body.
 - A WRITE token can read (`GET /users`, `GET /profiles`).
+- A write with a READ token is rejected before any effect: `403`, code
+  `40301`, "This read-only token does not have access to this endpoint"
+  (observed on `POST /profiles/{id}/rules`; nothing was created).
 
 ## DoH verdict (observed)
 

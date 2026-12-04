@@ -9,10 +9,10 @@ Status legend: `planned` · `in progress` · `done`.
 
 | Phase | Scope | Status |
 |-------|-------|--------|
-| P0 | Control D API discovery (Management and Analytics) | in progress |
+| P0 | Control D API discovery (Management and Analytics) | done |
 | P1 | Foundation: module layout, configuration, logging, health, CI | planned |
 | P2 | Streamable HTTP transport and inbound bearer authentication | planned |
-| P3 | Management API client, Analytics API client, read/write separation | planned |
+| P3 | Management, Analytics and DoH verdict clients, read/write separation | planned |
 | P4 | Read-only MCP tools | planned |
 | P5 | DNS analytics and diagnostic tools | planned |
 | P6 | Packaging, release automation, documentation | planned |
@@ -31,6 +31,14 @@ These apply to every phase.
   incompatibility must never degrade Management features, and Analytics
   features are registered only when the Analytics client is enabled and
   usable.
+- **DoH verdict as a third, unofficial source.** The endpoint resolver's
+  verdict extension is isolated in its own package, disabled by default behind
+  its own flag, sends no API token, and is always labeled as unofficial in tool
+  output. Diagnostics must remain useful without it.
+- **Evidence over documentation.** Where observed behavior contradicts the
+  Control D documentation (for example custom-rule precedence), the observed
+  behavior is implemented and the discrepancy is recorded in
+  `docs/controld-api/`. Decoders tolerate missing, extra and polymorphic fields.
 - Read/write separation is enforced at three levels: tool registration, client
   types (a writer is only constructed when writes are enabled), and an HTTP
   transport bound to the READ token that rejects non-safe methods.
@@ -62,6 +70,9 @@ Sources: the main Control D API reference, the separate Analytics API
 documentation, existing community implementations, and live calls with a
 READ token where available.
 
+Outcome: see [the API study](controld-api/README.md). Organization-account
+behavior remains untested.
+
 ## P1 — Foundation
 
 Go module and layout, environment-based configuration validated at startup,
@@ -78,7 +89,9 @@ integration tests.
 
 ## P3 — Upstream clients
 
-Management and Analytics clients as separate packages: typed requests and
+Management and Analytics clients as separate packages, plus the DoH verdict
+client behind its feature flag. Analytics host discovery from `stats_endpoint`
+with strict validation and an explicit override. Typed requests and
 responses, centralized HTTP configuration, timeouts, context propagation,
 pagination, client-side rate limiting and `Retry-After` handling, structured
 errors, bounded retries for idempotent requests only, response size limits,
@@ -94,7 +107,8 @@ continuation. Accurate MCP annotations.
 ## P5 — Analytics and diagnostics
 
 Configuration-based diagnostics that need no analytics (domain policy
-explanation, profile comparison, profile audit), then analytics-backed tools
+explanation using the observed custom-rule model, profile comparison, profile
+audit), live verdicts from the DoH client when enabled, then analytics-backed tools
 (query history search, aggregated statistics, time series, clients) and
 investigations combining both. Analytics tools are conditionally registered.
 
