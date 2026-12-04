@@ -21,7 +21,9 @@ can change at any time", so every contract here is dated and sourced.
 
 Absence from the main reference is not evidence that an endpoint does not
 exist. Only `documented*` and `observed` endpoints back tools enabled by
-default; `reported` endpoints guide live verification.
+default; `reported` endpoints guide live verification. When documentation and
+observation disagree, the observed behavior is recorded and the client must
+tolerate both.
 
 ## Sources (retrieved 2026-12-04)
 
@@ -33,43 +35,48 @@ default; `reported` endpoints guide live verification.
 | `ccpk1/controld-manager-ha` @ `d9143e4` (2026-11-08) | Home Assistant integration, Python. GPL-3.0: studied, not reused. |
 | `SwaggyMike/controld-mcp` @ `f3eea27` (2026-10-10) | MCP server, TypeScript, MIT. Documents dashboard contracts. |
 | `Fundryi/MCP-ControlD` @ `371f95a` (2026-11-27) | MCP server, TypeScript, MIT. Two-token model, write safety notes. |
-| Live calls | Personal account, READ token. See [matrix](matrix.md) for what was confirmed. |
+| Live read-only calls, 2026-12-04 | Personal account, READ token, GET only. Raw responses were not committed. |
 
-No code was copied from these implementations.
+No code was copied from these implementations. Test fixtures will be synthetic,
+built from the shapes recorded here, never copies of live responses.
 
 ## Key findings
 
 1. **Two distinct APIs.** Management (`api.controld.com`) and Analytics
-   (regional `*.analytics.controld.com`) differ in host, envelope details,
-   pagination and availability (Analytics has a maintenance mode returning
-   `503`/`50303`). This confirms the need for separate clients.
-2. **Analytics host is discoverable.** `GET /users` returns `stats_endpoint`
-   (`body.stats_endpoint` for users, `body.org.stats_endpoint` for
-   Organizations). The documented rule is
-   `https://{stats_endpoint}.analytics.controld.com`. The spec also lists
-   explicit regional hosts (`europe-west4-usr01…`) whose relation to the short
-   value (`europe`) is unconfirmed.
-3. **Token scopes.** Control D tokens are `Read` or `Write`, and a Write token is
-   "full access" (reads and writes). Token type and allowed IPs are editable
-   after creation, so the server cannot assume a token configured as READ is
-   still read-only upstream: ctrld-ai enforces read-only itself.
-4. **No Management pagination.** No Management operation takes paging
-   parameters. Size limits are documented per resource (10,000 custom rules,
-   50 known IPs). Analytics paginates (`page` from 0, `pageSize` default 100,
-   server-capped) and returns no total.
-5. **No documented rate limits.** Neither API documents limits or rate-limit
-   headers; none were observed on Management responses. Community clients treat
-   `429` as retryable for GET only.
+   (regional `*.analytics.controld.com`) differ in host, error codes,
+   pagination, retention and availability (Analytics has a maintenance mode
+   returning `503`/`50303`). This confirms the need for separate clients.
+2. **Analytics host discovery works.** `GET /users` returns `stats_endpoint`
+   (`body.stats_endpoint` for users; `body.org.stats_endpoint` documented for
+   Organizations). `https://{stats_endpoint}.analytics.controld.com` answers,
+   and returned the same body as the explicit regional host listed in the
+   specification. The short form is the documented one and is used.
+   `GET /analytics/endpoints` lists the valid values (`america`, `europe`,
+   `asia`).
+3. **Token scopes.** Control D tokens are `Read` or `Write`; a Write token is
+   "full access". A READ token is accepted by both Management and Analytics
+   reads (observed). Token type and allowed IPs are editable after creation, so
+   ctrld-ai enforces read-only itself instead of trusting the token type.
+4. **Pagination.** Management has none: lists are returned whole (the full
+   service catalog is about 170 KB). Analytics paginates the activity log with
+   `page` (from 0) and `pageSize` (default 100, **maximum 500**, rejected above
+   with `400`), and returns no total.
+5. **No documented rate limits** and no rate-limit headers observed on either
+   API. GET-only retry on `429`/`5xx`, honoring `Retry-After` if present.
 6. **Matching order is documented**: custom rules (plain before wildcard, then
    wildcard specificity) → geo custom rules → service rules → filters →
    default rule, with documented rules for multiple enforced profiles.
-7. **Service and filter domain membership is not exposed.** A configuration walk
-   can decide custom-rule matches but cannot prove a service or filter match.
-   Two evidence sources can: the Analytics activity log (`trigger`,
-   `triggerValue`) and a `reported` verdict extension of the endpoint's DoH
-   resolver (see [management](management.md#doh-verdict-reported)).
-8. **Analytics retention.** Raw queries: 33 days. Statistics: longer, but some
-   dimensions (`protocol`, `statusCode`, `rrType`, ASNs) cannot be filtered or
-   grouped beyond 33 days. `GET /v2/data-availability` reports cutoffs.
-   Activity data also depends on each endpoint's analytics level (`Full`
-   required for query logs).
+7. **Policy evidence.** Service and filter domain membership is not exposed by
+   the Management API, so a configuration walk cannot prove a service or filter
+   match. Two evidence sources can, both observed:
+   - the activity log (`trigger`, `triggerValue`), for past queries;
+   - the endpoint's DoH resolver with `controld=1`, which returns a verdict for
+     a hypothetical query. It matched the logged decision in every sample
+     tested. Unofficial: behind a feature flag (see
+     [management](management.md#doh-verdict-observed)).
+8. **Retention.** `GET /v2/data-availability` reports raw queries 33 days and
+   aggregated queries 368 days. A query window outside retention returns an
+   **empty success**, not an error: tools must check availability and say so.
+   Query logs exist only for endpoints with the "Full Analytics" level.
+9. **Organization-only Analytics.** `GET /v2/admin-action` returns `403`
+   ("must be organization admin to use this call") on a personal account.

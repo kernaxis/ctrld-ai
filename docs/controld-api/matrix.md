@@ -12,41 +12,42 @@ Columns:
 - **Paging**: `none` (whole list), or the paging mechanism.
 - **Phase**: earliest ctrld-ai phase that uses it (`—` = not planned).
 
-Status as of 2026-12-04: documentary pass complete; live confirmation pending
-except where marked `observed`.
+Status as of 2026-12-04: documentary pass and read-only live pass complete
+(personal account, READ token). Writes and Organization-only reads are not
+confirmed.
 
 ## Management — read
 
 | Method | Path | Class | Token | Account | Paging | Phase |
 |---|---|---|---|---|---|---|
 | GET | `/users` | documented, observed | READ (observed) | all | none | P3 |
-| GET | `/profiles` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}` | reported | READ | all | none | P4 |
-| GET | `/profiles/{id}/filters` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}/filters/external` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}/services` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}/groups` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}/rules/{folder}` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}/rules/all` | reported (2 clients) | READ | all | none | P4 |
-| GET | `/profiles/{id}/default` | documented | READ | all | none | P4 |
-| GET | `/profiles/{id}/restrictions` | documented | READ | all | none | P4 |
-| GET | `/profiles/options` | documented | READ | all | none | P4 |
-| GET | `/profiles/restrictions` | documented | READ | all | none | P4 |
-| GET | `/devices` | documented | READ | all | none | P4 |
-| GET | `/devices/types` | documented | READ | all | none | P4 |
+| GET | `/profiles` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}` | reported; **observed absent** (`404`) | — | — | — | — |
+| GET | `/profiles/{id}/filters` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/filters/external` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/services` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/groups` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/rules[/{folder}]` | documented, observed (root: omit folder; `0` is `404`) | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/rules/all` | reported, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/default` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/{id}/restrictions` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/options` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/profiles/restrictions` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/devices` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/devices/types` | documented, observed | READ (observed) | all | none | P4 |
 | GET | `/devices/users`, `/devices/routers` | reported | READ | ? | none | — |
-| GET | `/access?device_id=` | documented | READ | all | latest 50 | P4 |
-| GET | `/services/categories` | documented | READ | all | none | P4 |
+| GET | `/access?device_id=` | documented, observed | READ (observed) | all | latest 50 | P4 |
+| GET | `/services/categories` | documented, observed | READ (observed) | all | none | P4 |
 | GET | `/services/categories/{category}` | documented | READ | all | none | P4 |
-| GET | `/services/categories/all` | reported (2 clients) | READ | all | none | P4 |
-| GET | `/proxies` | documented | READ | all | none | P4 |
-| GET | `/analytics/levels` | documented | READ | all | none | P5 |
-| GET | `/analytics/endpoints` | documented | READ | all | none | P5 |
+| GET | `/services/categories/all` | reported, observed (~170 KB) | READ (observed) | all | none | P4 |
+| GET | `/proxies` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/analytics/levels` | documented, observed | READ (observed) | all | none | P5 |
+| GET | `/analytics/endpoints` | documented, observed | READ (observed) | all | none | P3 (discovery validation) |
 | GET | `/organizations/organization` | documented | READ | org | none | P4 |
 | GET | `/organizations/members` | documented | READ | org | none | P4 |
 | GET | `/organizations/sub_organizations` | documented | READ | org | none | P4 |
 | GET | `/network-settings/internal-domains` | documented | READ | org | none | P4 |
-| GET | `/ip` | documented | READ | all | none | P3 (diagnostic) |
+| GET | `/ip` | documented, observed | READ (observed) | all | none | P3 (diagnostic) |
 | GET | `/network` | documented | READ | all | none | — |
 | GET | `/billing/payments`, `/billing/products`, `/billing/subscriptions` | documented | READ | all | none | — |
 
@@ -83,15 +84,15 @@ except where marked `observed`.
 
 | Method | Path | Class | Token | Paging | Phase |
 |---|---|---|---|---|---|
-| GET | `/v2/data-availability` | documented-analytics | ? (READ expected) | none | P5 |
-| GET | `/v2/activity-log` | documented-analytics | ? | `page`/`pageSize`, no total | P5 |
-| GET | `/v2/activity-log/csv` | documented-analytics | ? | `pageSize` (default 1M) | — |
-| GET | `/v2/auth/token` + `/v2/activity-log/realtime` | documented-analytics | ? | SSE | — |
-| GET | `/v2/statistic/count[/{group}]` | documented-analytics | ? | `limit` | P5 |
-| GET | `/v2/statistic/timeseries[/{group}]` | documented-analytics | ? | `limit` | P5 |
-| GET | `/v2/statistic/trend/{group}` | documented-analytics | ? | `limit` | P5 |
-| GET | `/v2/client` | documented-analytics | ? | none | P5 |
-| GET | `/v2/admin-action` | documented-analytics | ? | `page`/`pageSize` | P5 |
+| GET | `/v2/data-availability` | documented-analytics, observed (shape differs) | READ (observed) | none | P3 |
+| GET | `/v2/activity-log` | documented-analytics, observed | READ (observed) | `page`/`pageSize` ≤ 500, no total | P5 |
+| GET | `/v2/activity-log/csv` | documented-analytics | READ expected | `pageSize` (default 1M) | — |
+| GET | `/v2/auth/token` + `/v2/activity-log/realtime` | documented-analytics | READ expected | SSE | — |
+| GET | `/v2/statistic/count[/{group}]` | documented-analytics, observed | READ (observed) | `limit` | P5 |
+| GET | `/v2/statistic/timeseries[/{group}]` | documented-analytics, observed | READ (observed) | `limit` | P5 |
+| GET | `/v2/statistic/trend/{group}` | documented-analytics, observed | READ (observed) | `limit` | P5 |
+| GET | `/v2/client` | documented-analytics, observed | READ (observed) | none | P5 |
+| GET | `/v2/admin-action` | documented-analytics; `403` on personal accounts (observed) | READ, org admin | `page`/`pageSize` | — (org) |
 | PUT / DELETE | `/v2/client/alias/{endpointId}/{clientId}` | documented-analytics | WRITE expected | — | P7 |
 | DELETE | `/v2/client` | documented-analytics | WRITE expected | — | — |
 | DELETE | `/v2/activity-log` | documented-analytics | WRITE expected | — | — (irreversible) |
@@ -100,4 +101,4 @@ except where marked `observed`.
 
 | Method | URL | Class | Auth | Phase |
 |---|---|---|---|---|
-| GET | `https://dns.controld.com/{endpointId}?name=&type=&controld=1&no_log=1` | reported | none | P5 (flagged) |
+| GET | `https://dns.controld.com/{endpointId}?name=&type=&controld=1&no_log=1` | reported, observed | none | P5 (flagged) |

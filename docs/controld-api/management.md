@@ -31,7 +31,35 @@ Documented in "Response Conventions":
 - Collections are under `body.<controller>` (for example `body.profiles`).
 - Objects carry a primary key `PK`.
 - The first three digits of `error.code` match the HTTP status
-  (`40003` → `400`). The remaining digits refine the cause.
+  (`40003` → `400`). The remaining digits refine the cause, but one code can
+  cover different causes (observed `40401` for both "Select valid profile
+  scope" and "No such group exists."): map on HTTP status, keep the message.
+- Observed error objects also carry a `date` field (HTTP date string), not in
+  the reference.
+
+## Observed resource details
+
+- Custom rules: root-folder rules are listed by
+  `GET /profiles/{id}/rules` (no folder). `GET /profiles/{id}/rules/0` returns
+  `404` "No such group exists." even though root rules carry `group: 0`; the
+  reference's "0 or omit" is wrong on the `0` part.
+- `GET /profiles/{id}/rules/all` returns root and folder rules in one call; its
+  count equalled root rules plus the sum of folder `count` values. Rule objects:
+  `PK` (the hostname or pattern), `order`, `group`, `action.do`,
+  `action.status`.
+- Folders (`/groups`): `PK` is an integer, with `group` (name), `action.status`
+  and `count`.
+- `GET /profiles/{id}` does not exist as a read: `404` "Select valid profile
+  scope". Profile summaries come from `GET /profiles`, whose items include
+  per-category counts under `profile` (`flt`, `cflt`, `ipflt`, `rule`, `svc`,
+  `grp`, `opt`) and the default rule under `profile.da`.
+- `GET /services/categories/all` returns the full service catalog (about 1,000
+  services, about 170 KB): cache it, never return it whole to a model.
+- Endpoints (`/devices`): `PK` equals `resolvers.uid`; `stats` is the analytics
+  level (`0` none, `1` some, `2` full, per `GET /analytics/levels`); some carry
+  `parent_device`.
+- Empty states are objects with empty arrays (`{"default": []}`,
+  `{"restrictions": []}`, `{"ips": []}`).
 
 ## Pagination and size limits
 
@@ -80,25 +108,39 @@ action. The first Default Rule set to Block or Redirect supplies the fallback.
 The global Control D rule (`grule`) and rebind protection (`rebind`) appear as
 Analytics triggers but are not described in this order.
 
-## DoH verdict (reported)
+## DoH verdict (observed)
 
 Documented by `SwaggyMike/controld-mcp` as a first-party dashboard contract,
-not in the API reference:
+not in the API reference, and confirmed live on 2026-12-04:
 
 ```
-GET https://dns.controld.com/{endpointId}?name=<domain>&type=A&controld=1&no_log=1
+GET https://dns.controld.com/{endpointId}?name=<domain>&type=<rrtype>&controld=1&no_log=1
 Accept: application/dns+json
 ```
 
-This queries the endpoint's own DoH resolver without an API token. With
-`controld=1`, the JSON answer reportedly carries `controld.verdict` with
-`verdictAction` (`0` block, `1` bypass, `2` spoof, `3` redirect),
-`verdictSource` (`bl` filter, `svc` service, `rules` custom rule, `default`),
-`verdictMatch` and `profileID`. `no_log=1` keeps the test out of the activity
-log. A blocked answer may still return `RCODE 0` (for example `0.0.0.0`), so
-the verdict, not the RCODE, is authoritative.
+- `{endpointId}` is the endpoint `PK` (equal to `resolvers.uid`). No API token
+  is sent: this is the endpoint's public DoH resolver.
+- The response is a JSON DNS message with uppercase wire-format fields
+  (`RCODE`, `QNAME`, `QTYPE`, `ANCOUNT`, `answerRRs`, …), not the
+  `Status`/`Answer` JSON format of other public resolvers.
+- With `controld=1`, `controld.verdict` holds `verdictAction` (`0` block,
+  `1` bypass, `2` spoof, `3` redirect), `verdictSource` (`bl` filter,
+  `svc` service, `rules` custom rule, `default`), `verdictMatch` and
+  `profileID`. When no rule matched (default bypass), `verdict` is an empty
+  object.
+- Observed: for blocked queries taken from the activity log, `verdictAction`
+  was `0`, `verdictSource` `bl`, and `verdictMatch` equalled the log's
+  `triggerValue` in every sample. Queries logged with trigger `default`
+  returned an empty verdict.
+- Observed: no activity-log entry from the probe's source address appeared for
+  the `no_log=1` queries within 15 minutes, while other traffic was ingested.
+  The probe's egress address was taken from `GET /ip`, which may differ from
+  the address the resolver saw: treat `no_log` as likely honored, not proven.
+- A blocked answer may still return `RCODE 0` (for example `0.0.0.0`): the
+  verdict, not the RCODE, is authoritative.
 
-If confirmed, this resolves the policy actually applied by an endpoint for a
-domain, including service and filter matches that a configuration walk cannot
-prove. It is unofficial: it must sit behind its own feature flag, degrade
-cleanly, and never be the only evidence a tool presents.
+The verdict reflects the live configuration at query time, as resolved by the
+endpoint (all enforced profiles), including service and filter matches that a
+configuration walk cannot prove. It is unofficial: ctrld-ai keeps it behind its
+own feature flag, degrades cleanly when it is missing, and labels it as such in
+tool output. It performs real DNS resolution on the user's endpoint.
