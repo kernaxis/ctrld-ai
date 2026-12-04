@@ -1,0 +1,117 @@
+# Roadmap
+
+ctrld-ai is delivered in incremental phases. Each phase starts with a detailed
+plan that is agreed before implementation, and ends with a functional, tested
+increment. Later phases may be re-planned when an earlier phase invalidates
+an assumption.
+
+Status legend: `planned` · `in progress` · `done`.
+
+| Phase | Scope | Status |
+|-------|-------|--------|
+| P0 | Control D API discovery (Management and Analytics) | planned |
+| P1 | Foundation: module layout, configuration, logging, health, CI | planned |
+| P2 | Streamable HTTP transport and inbound bearer authentication | planned |
+| P3 | Management API client, Analytics API client, read/write separation | planned |
+| P4 | Read-only MCP tools | planned |
+| P5 | DNS analytics and diagnostic tools | planned |
+| P6 | Packaging, release automation, documentation | planned |
+| P7 | Write and administration tools | planned |
+| P8 | Additional transports and authentication mechanisms | planned |
+
+## Architectural guardrails
+
+These apply to every phase.
+
+- Business logic is independent of transport, inbound authentication and
+  deployment.
+- **Two separate upstream clients.** The Management API client and the
+  Analytics API client are distinct packages with their own configuration,
+  error handling, rate limiting and health state. An Analytics failure or
+  incompatibility must never degrade Management features, and Analytics
+  features are registered only when the Analytics client is enabled and
+  usable.
+- Read/write separation is enforced at three levels: tool registration, client
+  types (a writer is only constructed when writes are enabled), and an HTTP
+  transport bound to the READ token that rejects non-safe methods.
+- No automatic fallback from the READ token to the WRITE token.
+- Destructive operations require a dedicated opt-in on top of write enablement.
+- Secrets never appear in logs, MCP responses, metrics or health endpoints.
+  DNS query data and tool arguments are not logged by default.
+- Prefer the Go standard library; every new dependency needs a stated reason.
+- Absence of an endpoint from the main REST reference is not evidence that the
+  endpoint does not exist. Endpoint support is classified from evidence (see P0).
+
+## P0 — Control D API discovery
+
+Deliverable: documentation and sanitized fixtures; no production code.
+
+Must qualify:
+
+- Officially supported endpoints versus endpoints used by the dashboard.
+- Required authentication mechanisms (Management and Analytics).
+- Compatibility of READ and WRITE API tokens with each endpoint family.
+- Differences between personal accounts and Organization accounts.
+- Dynamic discovery of the Analytics server (e.g. a `stats_endpoint` field
+  returned by the Management API).
+- Pagination, data retention and rate limiting constraints.
+- DNS policy precedence (custom rules, services, filters, default rule), which
+  the diagnostic tools depend on.
+
+Sources: the main Control D API reference, the separate Analytics API
+documentation, existing community implementations, and live calls with a
+READ token where available.
+
+## P1 — Foundation
+
+Go module and layout, environment-based configuration validated at startup,
+redacted secret type, `log/slog` (JSON/text, level), liveness and readiness
+endpoints, graceful shutdown, Makefile, baseline CI (formatting, vet, static
+analysis, race tests, vulnerability scan).
+
+## P2 — Transport and inbound authentication
+
+Streamable HTTP via the official MCP Go SDK, configurable host/port/path,
+constant-time static bearer token, explicit `none` mode for gateway-delegated
+authentication, request correlation IDs, per-call MCP logging, in-process MCP
+integration tests.
+
+## P3 — Upstream clients
+
+Management and Analytics clients as separate packages: typed requests and
+responses, centralized HTTP configuration, timeouts, context propagation,
+pagination, client-side rate limiting and `Retry-After` handling, structured
+errors, bounded retries for idempotent requests only, response size limits,
+latency and error measurements. Tests against simulated HTTP servers using P0
+fixtures, including proof that writes are impossible in read-only mode.
+
+## P4 — Read-only tools
+
+Account and organization, profiles, endpoints, filters, services, custom rules
+and options. Common response envelope exposing totals, truncation and
+continuation. Accurate MCP annotations.
+
+## P5 — Analytics and diagnostics
+
+Configuration-based diagnostics that need no analytics (domain policy
+explanation, profile comparison, profile audit), then analytics-backed tools
+(query history search, aggregated statistics, time series, clients) and
+investigations combining both. Analytics tools are conditionally registered.
+
+## P6 — Packaging and release
+
+Multi-stage, multi-architecture (amd64, arm64) image on a minimal non-root
+runtime compatible with a read-only filesystem, Docker Compose example, GHCR
+publishing on semver tags, README with independence notice, security and
+configuration documentation.
+
+## P7 — Write and administration tools
+
+Custom rules and folders, filters and services toggles, profile options, then
+profile and endpoint administration. Destructive tools behind the dedicated
+opt-in. Dry-run and confirmation mechanisms decided when the phase opens.
+
+## P8 — Extensions
+
+stdio transport; OAuth 2.0 / OIDC, JWT validation, multiple identities,
+per-identity permissions and RBAC.
