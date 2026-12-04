@@ -63,9 +63,14 @@ built from the shapes recorded here, never copies of live responses.
    with `400`), and returns no total.
 5. **No documented rate limits** and no rate-limit headers observed on either
    API. GET-only retry on `429`/`5xx`, honoring `Retry-After` if present.
-6. **Matching order is documented**: custom rules (plain before wildcard, then
-   wildcard specificity) → geo custom rules → service rules → filters →
-   default rule, with documented rules for multiple enforced profiles.
+6. **Matching order**: custom rules → geo custom rules → service rules →
+   filters → default rule (documented). Within custom rules, observed behavior
+   contradicts the documented "plain before wildcard" rule: the closest pattern
+   wins (`*.example.com` beats `example.com` for `shop.example.com`). See
+   [management](management.md#observed-custom-rule-matching).
+10. **Write path verified on a sandbox**: rule creation, status-only update,
+    folder deletion (rules included), endpoint and rule deletion. Changes reach
+    the resolver immediately; activity-log ingestion takes about one second.
 7. **Policy evidence.** Service and filter domain membership is not exposed by
    the Management API, so a configuration walk cannot prove a service or filter
    match. Two evidence sources can, both observed:

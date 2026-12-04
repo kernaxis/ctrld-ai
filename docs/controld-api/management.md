@@ -86,10 +86,12 @@ Documented bounds include up to 10,000 custom rules per account and the latest
 
 From "Advanced rules creation guide" (documented):
 
-1. Custom Rules. Plain domain rules win over wildcard rules; among wildcard-only
-   matches, the more specific pattern wins. Only enabled, unexpired rules match.
-   `domain.com` matches the domain **and its subdomains**; `*.domain.com` matches
-   subdomains only; infix wildcards such as `server-*.domain.com` are valid.
+1. Custom Rules. Only enabled, unexpired rules match. `domain.com` matches the
+   domain **and its subdomains**; `*.domain.com` matches subdomains only; infix
+   wildcards such as `server-*.domain.com` are valid. The documentation states
+   that plain rules win over wildcard rules (its example: `example.com` Block
+   beats `*.example.com` Bypass for `shop.example.com`). **Observed behavior
+   contradicts it**, see [observed custom-rule matching](#observed-custom-rule-matching).
 2. Geo Custom Rules (after domain Custom Rules, before Services).
 3. Service Rules.
 4. Filters (block only).
@@ -107,6 +109,50 @@ action. The first Default Rule set to Block or Redirect supplies the fallback.
 
 The global Control D rule (`grule`) and rebind protection (`rebind`) appear as
 Analytics triggers but are not described in this order.
+
+## Observed custom-rule matching
+
+Tested on 2026-12-04 on a dedicated sandbox profile and endpoint, using the DoH
+verdict as ground truth (results were identical across creation orders):
+
+| Rules | Query | Winning rule |
+|---|---|---|
+| `example.com` Block, `*.example.com` Bypass | `shop.example.com` | `*.example.com` (Bypass) |
+| same | `example.com` | `example.com` (Block) |
+| `*.example.org` Block, `*.a.example.org` Bypass | `x.a.example.org`, `deep.x.a.example.org` | `*.a.example.org` |
+| same | `a.example.org`, `x.example.org` | `*.example.org` |
+| `*.c.example.org` Bypass (created first), `c.example.org` Block | `y.c.example.org` | `*.c.example.org` |
+| `server-*.example.net` Block | `server-01.example.net` | `server-*.example.net` |
+| same | `www.example.net`, `example.net` | none |
+| `*.example.com` disabled (`status: 0`) | `shop.example.com` | `example.com` (Block) |
+
+Working model consistent with every observation: the rule whose pattern is
+closest to the queried name wins. For a subdomain, `*.X` is closer than `X`
+(which only covers subdomains implicitly); for the apex, only `X` applies.
+Disabled rules are ignored. Rule changes took effect in the resolver
+immediately. ctrld-ai's configuration walk must implement the observed model,
+label the result as a model, and prefer the DoH verdict when available.
+
+## Observed write behavior
+
+- `POST /profiles` returns `body.profiles[]` with the new profile. A new
+  profile's `GET /profiles/{id}/default` returns `{"do":1,"status":1}`, while an
+  existing profile returned `{"default": []}`: decoders must accept both.
+- `POST /devices` returns the device object directly in `body` (no `devices`
+  wrapper), unlike the documented convention.
+- `POST /profiles/{id}/rules` with `hostnames[]` creates several rules in one
+  call and returns `body.rules`.
+- `PUT /profiles/{id}/rules/{hostname}` with a JSON body `{"status": 0}`
+  changes only the status and keeps `do` (reported by controld-mcp, observed).
+  `{hostname}` is URL-encoded, wildcards included (`%2A.example.com`).
+- `POST /profiles/{id}/groups` returns folder IDs as integers; `group` on a
+  rule assigns it to a folder.
+- `DELETE /profiles/{id}/groups/{folder}` succeeds **without** the form body the
+  reference marks as required, returns `body: []`, and deletes the rules in the
+  folder.
+- `DELETE /profiles/{id}/rules/{hostname}` and `DELETE /devices/{id}` succeed
+  without a body.
+- A WRITE token can read (`GET /users`, `GET /profiles`).
 
 ## DoH verdict (observed)
 
@@ -132,10 +178,10 @@ Accept: application/dns+json
   was `0`, `verdictSource` `bl`, and `verdictMatch` equalled the log's
   `triggerValue` in every sample. Queries logged with trigger `default`
   returned an empty verdict.
-- Observed: no activity-log entry from the probe's source address appeared for
-  the `no_log=1` queries within 15 minutes, while other traffic was ingested.
-  The probe's egress address was taken from `GET /ip`, which may differ from
-  the address the resolver saw: treat `no_log` as likely honored, not proven.
+- Observed on a dedicated endpoint with no other traffic: about fifteen
+  `no_log=1` queries never reached the activity log, while two queries sent
+  without `no_log` were visible about one second later. `no_log` is honored.
+- `verdictAction` is a string (`"0"`, `"1"`), not a number.
 - A blocked answer may still return `RCODE 0` (for example `0.0.0.0`): the
   verdict, not the RCODE, is authoritative.
 

@@ -13,8 +13,8 @@ Columns:
 - **Phase**: earliest ctrld-ai phase that uses it (`—` = not planned).
 
 Status as of 2026-12-04: documentary pass and read-only live pass complete
-(personal account, READ token). Writes and Organization-only reads are not
-confirmed.
+(personal account, READ token) and sandbox write pass (WRITE token, dedicated
+profile and endpoint). Organization-only operations are not confirmed.
 
 ## Management — read
 
@@ -55,7 +55,7 @@ confirmed.
 
 | Method | Path | Class | Destructive | Phase |
 |---|---|---|---|---|
-| POST | `/profiles` | documented | no | P7 |
+| POST | `/profiles` | documented, observed | no | P7 |
 | PUT | `/profiles/{id}` | documented | no | P7 |
 | DELETE | `/profiles/{id}` | documented | **yes** | P7 |
 | PUT | `/profiles/{id}/filters` | documented | no | P7 |
@@ -65,16 +65,16 @@ confirmed.
 | PUT | `/profiles/{id}/options/{name}` | documented | no | P7 |
 | PUT | `/profiles/{id}/restrictions/{name}` | documented | no | P7 |
 | DELETE | `/profiles/{id}/restrictions[/{name}]` | documented | no (disables) | P7 |
-| POST | `/profiles/{id}/rules` | documented | no | P7 |
+| POST | `/profiles/{id}/rules` | documented, observed | no | P7 |
 | PUT | `/profiles/{id}/rules` | documented | no | P7 |
-| PUT | `/profiles/{id}/rules/{hostname}` | reported | no | P7 |
-| DELETE | `/profiles/{id}/rules/{hostname}` | documented | **yes** | P7 |
-| POST | `/profiles/{id}/groups` | documented | no | P7 |
+| PUT | `/profiles/{id}/rules/{hostname}` | reported, observed (JSON status-only) | no | P7 |
+| DELETE | `/profiles/{id}/rules/{hostname}` | documented, observed | **yes** | P7 |
+| POST | `/profiles/{id}/groups` | documented, observed | no | P7 |
 | PUT | `/profiles/{id}/groups/{folder}` | documented | no | P7 |
-| DELETE | `/profiles/{id}/groups/{folder}` | documented | **yes** (rules inside) | P7 |
-| POST | `/devices` | documented | no | P7 |
+| DELETE | `/profiles/{id}/groups/{folder}` | documented, observed | **yes** (rules inside) | P7 |
+| POST | `/devices` | documented, observed | no | P7 |
 | PUT | `/devices/{id}` | documented | no | P7 |
-| DELETE | `/devices/{id}` | documented | **yes** | P7 |
+| DELETE | `/devices/{id}` | documented, observed | **yes** | P7 |
 | POST / DELETE | `/access` | documented | DELETE: yes | P7 |
 | POST / PUT / DELETE | `/network-settings/internal-domains[/{id}]` | documented (org) | DELETE: yes | — |
 | POST | `/organizations/suborg` | documented (org) | no | — |
