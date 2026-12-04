@@ -34,7 +34,7 @@ profile and endpoint). Organization-only operations are not confirmed.
 | GET | `/profiles/options` | documented, observed | READ (observed) | all | none | P4 |
 | GET | `/profiles/restrictions` | documented, observed | READ (observed) | all | none | P4 |
 | GET | `/devices` | documented, observed | READ (observed) | all | none | P4 |
-| GET | `/devices/types` | documented, observed | READ (observed) | all | none | P4 |
+| GET | `/devices/types` | documented, observed | READ (observed) | all | none | P7 |
 | GET | `/devices/users`, `/devices/routers` | reported | READ | ? | none | — |
 | GET | `/access?device_id=` | documented, observed | READ (observed) | all | latest 50 | P4 |
 | GET | `/services/categories` | documented, observed | READ (observed) | all | none | P4 |
@@ -43,10 +43,10 @@ profile and endpoint). Organization-only operations are not confirmed.
 | GET | `/proxies` | documented, observed | READ (observed) | all | none | P4 |
 | GET | `/analytics/levels` | documented, observed | READ (observed) | all | none | P5 |
 | GET | `/analytics/endpoints` | documented, observed | READ (observed) | all | none | P3 (discovery validation) |
-| GET | `/organizations/organization` | documented | READ | org | none | P4 |
-| GET | `/organizations/members` | documented | READ | org | none | P4 |
-| GET | `/organizations/sub_organizations` | documented | READ | org | none | P4 |
-| GET | `/network-settings/internal-domains` | documented | READ | org | none | P4 |
+| GET | `/organizations/organization` | documented | READ | org | none | deferred (needs an Organization account to test) |
+| GET | `/organizations/members` | documented | READ | org | none | deferred (needs an Organization account to test) |
+| GET | `/organizations/sub_organizations` | documented | READ | org | none | deferred (needs an Organization account to test) |
+| GET | `/network-settings/internal-domains` | documented | READ | org | none | deferred (needs an Organization account to test) |
 | GET | `/ip` | documented, observed | READ (observed) | all | none | P3 (diagnostic) |
 | GET | `/network` | documented | READ | all | none | — |
 | GET | `/billing/payments`, `/billing/products`, `/billing/subscriptions` | documented | READ | all | none | — |

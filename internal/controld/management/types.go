@@ -9,7 +9,10 @@ import (
 // Fields follow observed responses (docs/controld-api/management.md).
 // Unknown fields are ignored, and numeric fields accept numbers or strings.
 
-type flexInt = upstream.FlexInt
+type (
+	flexInt    = upstream.FlexInt
+	flexString = upstream.FlexString
+)
 
 // User is the account behind the token (GET /users). Only fields ctrld-ai
 // uses are decoded; the response also carries personal data.
@@ -45,14 +48,28 @@ type Profile struct {
 
 // ProfileSummary carries per-category counts and the default rule.
 type ProfileSummary struct {
-	Filters         Count  `json:"flt"`
-	ExternalFilters Count  `json:"cflt"`
-	IPFilters       Count  `json:"ipflt"`
-	Rules           Count  `json:"rule"`
-	Services        Count  `json:"svc"`
-	Groups          Count  `json:"grp"`
-	Options         Count  `json:"opt"`
-	Default         Action `json:"da"`
+	Filters         Count          `json:"flt"`
+	ExternalFilters Count          `json:"cflt"`
+	IPFilters       Count          `json:"ipflt"`
+	Rules           Count          `json:"rule"`
+	Services        Count          `json:"svc"`
+	Groups          Count          `json:"grp"`
+	Options         ProfileOptions `json:"opt"`
+	Default         Action         `json:"da"`
+}
+
+// ProfileOptions carries the options a profile sets. Options absent from
+// Data are at their catalog default.
+type ProfileOptions struct {
+	Count flexInt       `json:"count"`
+	Data  []OptionValue `json:"data"`
+}
+
+// OptionValue is an option set on a profile. Value is numeric (observed as a
+// JSON number); its meaning depends on the option type in the catalog.
+type OptionValue struct {
+	PK    string      `json:"PK"`
+	Value json.Number `json:"value"`
 }
 
 // Count wraps the {"count": n} objects of profile summaries.
@@ -79,15 +96,16 @@ type FilterLevel struct {
 	Status flexInt `json:"status"`
 }
 
-// Service is a service of a profile or of the catalog.
+// Service is a service of a profile or of the catalog. PK and Name are
+// numbers for a few catalog entries.
 type Service struct {
-	PK             string   `json:"PK"`
-	Name           string   `json:"name"`
-	Category       string   `json:"category"`
-	UnlockLocation string   `json:"unlock_location,omitempty"`
-	Warning        string   `json:"warning,omitempty"`
-	Action         *Action  `json:"action,omitempty"`
-	Locations      []string `json:"locations,omitempty"`
+	PK             flexString `json:"PK"`
+	Name           flexString `json:"name"`
+	Category       string     `json:"category"`
+	UnlockLocation string     `json:"unlock_location,omitempty"`
+	Warning        string     `json:"warning,omitempty"`
+	Action         *Action    `json:"action,omitempty"`
+	Locations      []string   `json:"locations,omitempty"`
 }
 
 // ServiceCategory is an item of GET /services/categories.

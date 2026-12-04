@@ -3,6 +3,7 @@ package upstream
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -291,6 +292,21 @@ func TestNewClientRejectsBadBaseURL(t *testing.T) {
 	for _, u := range []string{"", "api.controld.com", "https://api.controld.com/v1", "https://h?x=1"} {
 		if _, err := NewClient(Options{BaseURL: u}); err == nil {
 			t.Errorf("%q accepted", u)
+		}
+	}
+}
+
+func TestFlexString(t *testing.T) {
+	for in, want := range map[string]string{`"abc"`: "abc", `1234`: "1234", `-1.5`: "-1.5", `null`: "", `"é"`: "é"} {
+		var f FlexString
+		if err := json.Unmarshal([]byte(in), &f); err != nil || string(f) != want {
+			t.Errorf("%s: %q, %v", in, f, err)
+		}
+	}
+	for _, in := range []string{`true`, `{}`, `[]`} {
+		var f FlexString
+		if err := json.Unmarshal([]byte(in), &f); err == nil {
+			t.Errorf("%s accepted", in)
 		}
 	}
 }

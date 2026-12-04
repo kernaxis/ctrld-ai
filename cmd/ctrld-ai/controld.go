@@ -12,6 +12,8 @@ import (
 	"github.com/kernaxis/ctrld-ai/internal/controld/dohverdict"
 	"github.com/kernaxis/ctrld-ai/internal/controld/management"
 	"github.com/kernaxis/ctrld-ai/internal/controld/upstream"
+	"github.com/kernaxis/ctrld-ai/internal/mcpserver"
+	"github.com/kernaxis/ctrld-ai/internal/tools"
 )
 
 // startupCheckTimeout bounds each upstream call made before serving.
@@ -22,7 +24,8 @@ const startupCheckTimeout = 10 * time.Second
 var upstreamTransport http.RoundTripper
 
 // controlD holds the upstream clients. Writer, Analytics and DoH are nil when
-// the matching feature is disabled.
+// the matching feature is disabled. The Writer has no tool before the write
+// phase; it is built so that a WRITE token is verified at startup.
 type controlD struct {
 	Reader    *management.Reader
 	Writer    *management.Writer
@@ -101,4 +104,19 @@ func verifyToken(ctx context.Context, which string, token config.Secret, o manag
 		logger.Warn("cannot verify the Control D token; continuing", "token", which, "error", err)
 		return nil
 	}
+}
+
+// upstreams exposes the clients to the MCP server.
+func (c *controlD) upstreams() mcpserver.Upstreams {
+	h := map[string]func() upstream.HealthSnapshot{"management": c.Reader.Health}
+	if c.Writer != nil {
+		h["management_write"] = c.Writer.Health
+	}
+	if c.Analytics != nil {
+		h["analytics"] = c.Analytics.Health
+	}
+	if c.DoH != nil {
+		h["doh_verdict"] = c.DoH.Health
+	}
+	return mcpserver.Upstreams{Tools: tools.New(c.Reader), Health: h}
 }

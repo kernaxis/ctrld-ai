@@ -13,6 +13,29 @@
     "locations": [
      "US"
     ]
+   },
+   {
+    "PK": "deezer",
+    "name": "Deezer",
+    "category": "audio",
+    "unlock_location": "",
+    "warning": "",
+    "locations": []
+   },
+   {
+    "PK": "youtube",
+    "name": "YouTube",
+    "category": "video",
+    "unlock_location": "",
+    "warning": "",
+    "locations": []
+   },
+   {
+    "PK": 1234,
+    "name": 1234,
+    "category": "shop",
+    "unlock_location": "",
+    "warning": ""
    }
   ]
  }

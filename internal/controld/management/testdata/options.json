@@ -1,0 +1,11 @@
+{
+ "success": true,
+ "body": {
+  "options": [
+   {"PK": "ai_malware", "title": "AI Malware Filter", "description": "d", "type": "dropdown", "default_value": {"0.9": "Minimal", "0.7": "Standard", "0.5": "Aggressive"}, "info_url": "https://docs.example.invalid/ai"},
+   {"PK": "block_attacks", "title": "DNS Rebind Protection", "description": "d", "type": "toggle", "default_value": 0, "info_url": ""},
+   {"PK": "ttl_blck", "title": "Block TTL", "description": "d", "type": "field", "default_value": 10, "info_url": ""},
+   {"PK": "ecs_subnet", "title": "EDNS Client Subnet", "description": "d", "type": "dropdown", "default_value": ["No ECS", "Auto", "Custom"], "info_url": ""}
+  ]
+ }
+}

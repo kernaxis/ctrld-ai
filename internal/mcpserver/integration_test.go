@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"reflect"
 	"strings"
 	"sync"
 	"testing"
@@ -18,6 +19,7 @@ import (
 
 	"github.com/kernaxis/ctrld-ai/internal/auth"
 	"github.com/kernaxis/ctrld-ai/internal/config"
+	"github.com/kernaxis/ctrld-ai/internal/controld/upstream"
 	"github.com/kernaxis/ctrld-ai/internal/httpserver"
 	"github.com/kernaxis/ctrld-ai/internal/mcpserver"
 )
@@ -45,6 +47,11 @@ func (s *syncBuffer) String() string {
 // main assembles it, and returns the endpoint URL and the captured logs.
 func startStack(t *testing.T, cfg *config.Config) (string, *syncBuffer) {
 	t.Helper()
+	return startStackWith(t, cfg, mcpserver.Upstreams{})
+}
+
+func startStackWith(t *testing.T, cfg *config.Config, up mcpserver.Upstreams) (string, *syncBuffer) {
+	t.Helper()
 	logs := &syncBuffer{}
 	logger := slog.New(slog.NewJSONHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug}))
 
@@ -54,7 +61,7 @@ func startStack(t *testing.T, cfg *config.Config) (string, *syncBuffer) {
 	}
 	srv := httpserver.New("127.0.0.1:0", logger, httpserver.NewProxyResolver(cfg.TrustedProxies))
 	srv.Handle(cfg.MCPPath, mcpserver.NewHandler(
-		mcpserver.NewServer(cfg, mcpserver.BuildInfo{Version: "test", BuildDate: "today"}, logger), authn, logger))
+		mcpserver.NewServer(cfg, mcpserver.BuildInfo{Version: "test", BuildDate: "today"}, up, logger), authn, logger))
 
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -150,8 +157,9 @@ func TestMCPEndToEnd(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := mcpserver.ServerInfo{Name: "ctrld-ai", Version: "test", BuildDate: "today",
-		Features: mcpserver.Features{Write: true, Analytics: true, DoHVerdict: true}}
-	if info != want {
+		Features:  mcpserver.Features{Write: true, Analytics: true, DoHVerdict: true},
+		Upstreams: map[string]upstream.HealthSnapshot{}}
+	if !reflect.DeepEqual(info, want) {
 		t.Errorf("server info = %+v, want %+v", info, want)
 	}
 

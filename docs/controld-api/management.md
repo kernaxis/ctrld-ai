@@ -58,6 +58,17 @@ Documented in "Response Conventions":
 - Endpoints (`/devices`): `PK` equals `resolvers.uid`; `stats` is the analytics
   level (`0` none, `1` some, `2` full, per `GET /analytics/levels`); some carry
   `parent_device`.
+- `GET /profiles/{id}/filters` and `/filters/external` list the whole filter
+  catalog; a filter's `status` is `1` exactly for the filters the profile
+  enables (it matched the profile's `flt` count on every profile observed),
+  and `action.lvl` holds the selected level.
+- Profile option values are not a separate read: `GET /profiles` carries them
+  under `profile.opt.data` as `{PK, value}` with a numeric value; options
+  absent from `data` are at their catalog default. Dropdown choices in
+  `GET /profiles/options` are either keyed by value (`{"0.7": "Standard"}`)
+  or a plain list, whose value mapping was not observed.
+- A few service catalog entries have a numeric `PK` and `name` (a service
+  named after a number): decoders must accept numbers for those fields.
 - Empty states are objects with empty arrays (`{"default": []}`,
   `{"restrictions": []}`, `{"ips": []}`).
 

@@ -11,7 +11,9 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/kernaxis/ctrld-ai/internal/config"
+	"github.com/kernaxis/ctrld-ai/internal/controld/upstream"
 	"github.com/kernaxis/ctrld-ai/internal/httpserver"
+	"github.com/kernaxis/ctrld-ai/internal/tools"
 )
 
 // Name identifies the server in the MCP handshake.
@@ -23,8 +25,16 @@ type BuildInfo struct {
 	BuildDate string
 }
 
+// Upstreams are the Control D dependencies of the tools.
+type Upstreams struct {
+	// Tools backs the Control D tools; nil registers none of them.
+	Tools *tools.Service
+	// Health reports each upstream client's state, by name.
+	Health map[string]func() upstream.HealthSnapshot
+}
+
 // NewServer returns the MCP server with every tool enabled by cfg.
-func NewServer(cfg *config.Config, build BuildInfo, logger *slog.Logger) *mcp.Server {
+func NewServer(cfg *config.Config, build BuildInfo, up Upstreams, logger *slog.Logger) *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{
 		Name:    Name,
 		Title:   "Control D",
@@ -34,7 +44,10 @@ func NewServer(cfg *config.Config, build BuildInfo, logger *slog.Logger) *mcp.Se
 		Logger:       sdkLogger(logger),
 	})
 	s.AddReceivingMiddleware(callLogger(logger))
-	registerServerInfo(s, cfg, build)
+	registerServerInfo(s, cfg, build, up.Health)
+	if up.Tools != nil {
+		registerReadTools(s, up.Tools)
+	}
 	return s
 }
 

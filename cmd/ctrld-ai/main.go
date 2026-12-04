@@ -80,12 +80,12 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 		logger.Error("cannot set up authentication", "error", err)
 		return exitRuntime
 	}
-	// The clients are wired into tools from the next phase on.
-	if _, err := connectControlD(ctx, cfg, logger); err != nil {
+	cd, err := connectControlD(ctx, cfg, logger)
+	if err != nil {
 		logger.Error("cannot start", "error", err)
 		return exitRuntime
 	}
-	mcpSrv := mcpserver.NewServer(cfg, mcpserver.BuildInfo{Version: version, BuildDate: buildDate}, logger)
+	mcpSrv := mcpserver.NewServer(cfg, mcpserver.BuildInfo{Version: version, BuildDate: buildDate}, cd.upstreams(), logger)
 
 	srv := httpserver.New(cfg.ListenAddr(), logger, httpserver.NewProxyResolver(cfg.TrustedProxies))
 	srv.Handle(cfg.MCPPath, mcpserver.NewHandler(mcpSrv, authn, logger))

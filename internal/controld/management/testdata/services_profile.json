@@ -1,0 +1,8 @@
+{
+ "success": true,
+ "body": {
+  "services": [
+   {"PK": "spotify", "name": "Spotify", "category": "audio", "unlock_location": "", "warning": "", "action": {"do": 1, "status": 1}}
+  ]
+ }
+}

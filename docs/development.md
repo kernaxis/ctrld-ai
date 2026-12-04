@@ -34,7 +34,8 @@ CONTROLD_API_TOKEN_READ=<read-only token> go test -tags live ./internal/controld
 | `internal/logging` | slog logger construction. |
 | `internal/httpserver` | HTTP server, health probes, correlation IDs, client address resolution, access log, graceful shutdown. |
 | `internal/auth` | Inbound authentication middleware and token verifiers. |
-| `internal/mcpserver` | MCP server, tools, Streamable HTTP endpoint; end-to-end tests. |
+| `internal/mcpserver` | MCP server, tool registration, Streamable HTTP endpoint; end-to-end tests. |
+| `internal/tools` | Tool logic, independent of MCP: projections, reference resolution, filtering, paging, catalog cache. |
 | `internal/controld/upstream` | Shared upstream HTTP client: token-bound transports, rate limiting, retries, size limits, error kinds, health state. |
 | `internal/controld/management` | Management API: `Reader` (READ token) and `Writer` (WRITE token). |
 | `internal/controld/analytics` | Analytics API client and host discovery. |

@@ -130,3 +130,28 @@ func (f *FlexBool) UnmarshalJSON(b []byte) error {
 	*f = n != 0
 	return nil
 }
+
+// FlexString decodes a JSON string, or a number kept in its literal form.
+// The service catalog has entries whose ID and name are numbers (a service
+// named after a number).
+type FlexString string
+
+// UnmarshalJSON implements json.Unmarshaler.
+func (f *FlexString) UnmarshalJSON(b []byte) error {
+	s := strings.TrimSpace(string(b))
+	switch {
+	case s == "null":
+		*f = ""
+	case strings.HasPrefix(s, `"`):
+		var v string
+		if err := json.Unmarshal(b, &v); err != nil {
+			return err
+		}
+		*f = FlexString(v)
+	case json.Valid(b) && (s[0] == '-' || s[0] >= '0' && s[0] <= '9'):
+		*f = FlexString(s)
+	default:
+		return fmt.Errorf("FlexString: cannot decode %s", b)
+	}
+	return nil
+}

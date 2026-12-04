@@ -78,6 +78,14 @@ in [configuration](configuration.md#client-addresses).
   another host. The Analytics host is validated against a strict pattern;
   a host missing from the account's analytics regions is logged as a warning.
 
+## Tool output
+
+Tools return account configuration to the MCP client and, through it, to the
+model: profile and endpoint names, custom-rule patterns, resolver addresses
+and the source IP addresses Control D has seen for an endpoint. Treat MCP
+transcripts as account data. `get_account` returns no email, billing or
+security settings.
+
 ## Unofficial DNS verdicts
 
 The DoH verdict source sends no credential, needs egress to

@@ -7,9 +7,9 @@ analytics.
 
 ctrld-ai is not affiliated with Control D.
 
-> **Status: early development.** The server, its authentication, the MCP
-> endpoint and the Control D API clients are in place, but the only tool so
-> far is `get_server_info`. Control D tools come next. See the
+> **Status: early development.** Read-only tools cover the account, profiles,
+> filters, services, custom rules, endpoints and the service catalog. DNS
+> analytics, diagnostics and write tools come next. See the
 > [roadmap](docs/roadmap.md).
 
 ## Design goals
@@ -44,7 +44,8 @@ curl -s localhost:8080/readyz
 ```
 
 Point your MCP client at `http://<host>:8080/mcp` with the header
-`Authorization: Bearer <MCP_AUTH_TOKEN>`, then call `get_server_info`.
+`Authorization: Bearer <MCP_AUTH_TOKEN>`, then call `get_server_info` or
+`list_profiles`. The tools are described in [docs/tools.md](docs/tools.md).
 
 ## Essential settings
 
@@ -62,6 +63,7 @@ The complete reference, with validation rules, is in
 
 ## Documentation
 
+- [Tools](docs/tools.md)
 - [Configuration](docs/configuration.md)
 - [Security](docs/security.md)
 - [Decisions](docs/decisions.md)

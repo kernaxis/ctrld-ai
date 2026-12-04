@@ -13,7 +13,7 @@ Status legend: `planned` · `in progress` · `done`.
 | P1 | Foundation: module layout, configuration, logging, health, CI | done |
 | P2 | Streamable HTTP transport and inbound bearer authentication | done |
 | P3 | Management, Analytics and DoH verdict clients, read/write separation | done |
-| P4 | Read-only MCP tools | planned |
+| P4 | Read-only MCP tools | done |
 | P5 | DNS analytics and diagnostic tools | planned |
 | P6 | Packaging, release automation, documentation | planned |
 | P7 | Write and administration tools | planned |
@@ -120,6 +120,11 @@ capped at 500 and report no total. Read-only live tests: `go test -tags live
 Account and organization, profiles, endpoints, filters, services, custom rules
 and options. Common response envelope exposing totals, truncation and
 continuation. Accurate MCP annotations.
+
+Outcome: twelve tools, listed in [tools](tools.md), backed by
+`internal/tools`. Organization tools are deferred until an Organization
+account is available to test them: they ship once they have run at least
+once against the real API.
 
 ## P5 — Analytics and diagnostics
 

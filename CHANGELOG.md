@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Read-only tools: `get_account`, `list_profiles`, `get_profile_settings`,
+  `list_profile_filters`, `list_profile_services`, `list_rule_folders`,
+  `list_custom_rules`, `list_endpoints`, `get_endpoint`, `search_services`,
+  `list_service_categories` and `list_proxies`, with a common paginated
+  envelope, profile and endpoint references by ID or name, and a one-hour
+  cache for catalog data only.
+- `get_server_info` reports the state of each Control D client.
 - Streamable HTTP MCP endpoint (stateless, JSON responses) built on the
   official MCP Go SDK, with a `get_server_info` tool.
 - Static bearer authentication compared in constant time, with RFC 6750
