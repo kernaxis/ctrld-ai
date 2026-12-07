@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 	"time"
@@ -66,11 +67,16 @@ type Verdicts interface {
 	Lookup(ctx context.Context, endpointID, name, qtype string) (*dohverdict.Verdict, error)
 }
 
-// Sources are the optional data sources. A nil field disables the tools
-// and explanation parts that need it.
+// Sources are the optional data sources and write paths. A nil field
+// disables the tools and explanation parts that need it.
 type Sources struct {
 	Analytics Analytics
 	Verdicts  Verdicts
+	// Writer enables the write tools; Destructive, the destructive ones.
+	Writer      Writer
+	Destructive Destructive
+	// Logger receives the audit line of each write; nil discards it.
+	Logger *slog.Logger
 }
 
 // Service holds the tool logic.
@@ -78,6 +84,10 @@ type Service struct {
 	m          Management
 	an         Analytics
 	doh        Verdicts
+	w          Writer
+	d          Destructive
+	confirm    *confirmer
+	log        *slog.Logger
 	now        func() time.Time
 	services   *cached[[]management.Service]
 	categories *cached[[]management.ServiceCategory]
@@ -87,16 +97,28 @@ type Service struct {
 
 // New returns the tool logic backed by m and the optional sources.
 func New(m Management, src Sources) *Service {
-	return &Service{
+	logger := src.Logger
+	if logger == nil {
+		logger = slog.New(slog.DiscardHandler)
+	}
+	s := &Service{
 		m:          m,
 		an:         src.Analytics,
 		doh:        src.Verdicts,
+		w:          src.Writer,
+		log:        logger,
 		now:        time.Now,
 		services:   newCached(catalogTTL, m.AllServices),
 		categories: newCached(catalogTTL, m.ServiceCategories),
 		options:    newCached(catalogTTL, m.Options),
 		proxies:    newCached(catalogTTL, m.Proxies),
 	}
+	// Destructive tools need the write tools' validation and read-back.
+	if src.Writer != nil && src.Destructive != nil {
+		s.d = src.Destructive
+		s.confirm = newConfirmer(func() time.Time { return s.now() })
+	}
+	return s
 }
 
 // resolveProfile finds a profile by ID, or else by case-insensitive name.

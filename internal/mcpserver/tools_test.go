@@ -25,6 +25,7 @@ import (
 type fakeManagement struct {
 	mu      sync.Mutex
 	methods []string
+	writes  []string       // "METHOD path authorization" of every mutation
 	status  map[string]int // forced status per path
 }
 
@@ -50,8 +51,18 @@ func (f *fakeManagement) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	f.mu.Lock()
 	f.methods = append(f.methods, r.Method)
 	forced := f.status[r.URL.Path]
+	if r.Method != http.MethodGet {
+		forced = f.status[r.Method+" "+r.URL.Path]
+		f.writes = append(f.writes, r.Method+" "+r.URL.EscapedPath()+" "+r.Header.Get("Authorization"))
+	}
 	f.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if r.Method != http.MethodGet && forced == 0 {
+		// Writes are accepted and change nothing: read-backs then show
+		// the fixtures unchanged.
+		_, _ = w.Write([]byte(`{"success":true,"body":[]}`))
+		return
+	}
 	name, ok := managementRoutes[r.URL.Path]
 	switch {
 	case forced != 0:
@@ -70,6 +81,13 @@ func (f *fakeManagement) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	_, _ = w.Write(data)
 }
 
+func (f *fakeManagement) recordedWrites() []string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]string(nil), f.writes...)
+}
+
+// fail forces an error status on a path, or on "METHOD path" for writes.
 func (f *fakeManagement) fail(path string, status int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
