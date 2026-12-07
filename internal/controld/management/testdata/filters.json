@@ -1,0 +1,34 @@
+{
+ "success": true,
+ "body": {
+  "filters": [
+   {
+    "PK": "ads",
+    "name": "Ads & Trackers",
+    "description": "d",
+    "additional": "",
+    "status": 1,
+    "action": {
+     "do": 0,
+     "lvl": "ads_medium",
+     "status": 1
+    },
+    "levels": [
+     {
+      "title": "Relaxed",
+      "type": "filter",
+      "name": "ads_small",
+      "status": 0
+     },
+     {
+      "title": "Balanced",
+      "type": "filter",
+      "name": "ads_medium",
+      "status": 1
+     }
+    ],
+    "sources": []
+   }
+  ]
+ }
+}

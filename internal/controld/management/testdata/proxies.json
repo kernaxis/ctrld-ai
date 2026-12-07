@@ -1,0 +1,10 @@
+{
+ "success": true,
+ "body": {
+  "proxies": [
+   {"PK": "YYZ", "uid": "yyz", "city": "Toronto", "country": "CA", "country_name": "Canada", "gps_lat": 43.7, "gps_long": -79.4},
+   {"PK": "AMS", "uid": "ams", "city": "Amsterdam", "country": "NL", "country_name": "Netherlands", "gps_lat": 52.4, "gps_long": 4.9}
+  ],
+  "countries": []
+ }
+}

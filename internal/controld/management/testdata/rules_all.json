@@ -1,0 +1,25 @@
+{
+ "success": true,
+ "body": {
+  "rules": [
+   {
+    "PK": "example.com",
+    "order": 1,
+    "group": 0,
+    "action": {
+     "do": 0,
+     "status": 1
+    }
+   },
+   {
+    "PK": "*.example.net",
+    "order": 2,
+    "group": 42,
+    "action": {
+     "do": "1",
+     "status": "0"
+    }
+   }
+  ]
+ }
+}

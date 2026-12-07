@@ -1,0 +1,50 @@
+{
+ "success": true,
+ "body": {
+  "profiles": [
+   {
+    "PK": "prof0001",
+    "name": "Home",
+    "updated": 1700000000,
+    "disable": null,
+    "profile": {
+     "flt": {
+      "count": 3
+     },
+     "cflt": {
+      "count": 0
+     },
+     "ipflt": {
+      "count": 0
+     },
+     "rule": {
+      "count": 12
+     },
+     "svc": {
+      "count": 2
+     },
+     "grp": {
+      "count": 1
+     },
+     "opt": {
+      "count": 2,
+      "data": [
+       {
+        "PK": "ai_malware",
+        "value": 0.7
+       },
+       {
+        "PK": "block_attacks",
+        "value": "1"
+       }
+      ]
+     },
+     "da": {
+      "do": 1,
+      "status": 1
+     }
+    }
+   }
+  ]
+ }
+}

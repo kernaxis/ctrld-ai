@@ -1,0 +1,9 @@
+{
+ "body": [],
+ "success": false,
+ "error": {
+  "message": "No such group exists.",
+  "code": 40401,
+  "date": "Fri, 04 Dec 2026 12:00:00 GMT"
+ }
+}

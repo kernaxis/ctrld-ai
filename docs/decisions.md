@@ -1,0 +1,88 @@
+# Decisions
+
+Structural choices with security or integrity impact. Each section reflects
+the current decision.
+
+## Writes are enabled by the WRITE token, not by a flag
+
+**Decision.** Write tools are enabled when `CONTROLD_API_TOKEN_WRITE` is set.
+`CONTROLD_DISABLE_WRITE=true` ignores the token. There is no `ENABLE_WRITE`
+flag. Destructive operations need `CONTROLD_ENABLE_DESTRUCTIVE=true` on top.
+
+**Context.** The initial specification asked for an explicit write switch in
+addition to the WRITE token.
+
+**Rationale.** A WRITE token deployed without the switch has no purpose, and a
+switch without the token cannot work: the pair only adds a misconfiguration
+state. The opposite need, keeping the token in place while staying read-only,
+is covered by `CONTROLD_DISABLE_WRITE`. Destructive operations keep a separate
+opt-in because their blast radius differs from ordinary writes.
+
+**Consequences.** Adding the WRITE token to a deployment is the decision to
+allow writes. Startup rejects destructive mode without active writes, and
+reports a stray `CONTROLD_ENABLE_WRITE` instead of honoring it.
+
+## DNS verdicts are enabled by default
+
+**Decision.** The DoH verdict source is on unless
+`CONTROLD_DISABLE_DOH_VERDICT=true`.
+
+**Context.** The verdict comes from an undocumented extension of the public
+DoH resolver. It returns the rule, filter or service that decided a query,
+which no official API exposes.
+
+**Rationale.** It is the only live source for "why is this domain blocked"
+diagnostics, it sends no API token, and the no-log request option was verified
+to keep test queries out of the account's activity log.
+
+**Consequences.** Deployments need egress to `dns.controld.com`. Tool output
+always labels these verdicts as unofficial, and diagnostics must still work,
+with less precision, when the source is disabled or stops working.
+
+## The MCP transport is stateless
+
+**Decision.** The Streamable HTTP endpoint runs in stateless mode with JSON
+responses: no `Mcp-Session-Id`, no server-to-client requests.
+
+**Context.** Stateful sessions allow elicitation and sampling, but tie a client
+to one server process. Some MCP clients do not support elicitation anyway
+(ChatGPT, in the maintainer's experience).
+
+**Rationale.** Every request is self-contained, so the server can restart or
+scale without breaking clients, and reverse proxies need no SSE settings. No
+planned feature requires a server-to-client request.
+
+**Consequences.** Tools must not rely on elicitation or sampling. Confirmation
+of destructive operations uses a two-step pattern instead: a first call
+returns a preview and a short-lived confirmation token bound to the
+arguments, and a second call with that token performs the change. Switching
+to stateful mode later is a transport option plus session affinity behind
+load balancers.
+
+## The image is distroless and checks its own health
+
+**Decision.** The runtime image is `distroless/static:nonroot`, and the binary
+has a `-healthcheck` flag that the image uses as its `HEALTHCHECK`.
+
+**Rationale.** The server is one static binary that writes nothing: it needs
+CA certificates and a non-root user, not a shell or a package manager.
+Leaving them out shrinks the attack surface and keeps vulnerability scans
+quiet. Without a shell or `curl`, a probe has to live in the binary.
+
+**Consequences.** `docker exec … sh` is not available for debugging; use the
+logs, `get_server_info` and the health endpoints, or a debug sidecar.
+
+## Releases can start from the web interface
+
+**Decision.** A release starts either from a pushed tag or from a manual run
+of the `Release` workflow, which creates the tag itself once the image is
+verified.
+
+**Rationale.** Releasing should not require a local clone. Creating the tag
+only after verification keeps a failed release from leaving a tag behind.
+
+**Consequences.** The release job can write refs (`contents: write`). Tags
+created this way are not signed, and since they are pushed with the workflow
+token they do not start other workflows; the commit has already passed `CI`
+and `Security checks`, which is the release's entry condition. Both paths run
+the same steps, so the guarantees in [releasing](releasing.md) hold for both.

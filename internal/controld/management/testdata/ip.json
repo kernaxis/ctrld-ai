@@ -1,0 +1,12 @@
+{
+ "success": true,
+ "body": {
+  "ip": "192.0.2.1",
+  "type": "v4",
+  "org": "Example ISP",
+  "asn": 64500,
+  "country": "FR",
+  "pop": "par",
+  "handler": "h1"
+ }
+}

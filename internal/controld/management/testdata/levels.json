@@ -1,0 +1,15 @@
+{
+ "success": true,
+ "body": {
+  "levels": [
+   {
+    "PK": 0,
+    "title": "No Analytics"
+   },
+   {
+    "PK": 2,
+    "title": "Full Analytics"
+   }
+  ]
+ }
+}

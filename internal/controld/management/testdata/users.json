@@ -1,0 +1,9 @@
+{
+ "success": true,
+ "body": {
+  "PK": "usr0001",
+  "stats_endpoint": "europe",
+  "email": "someone@example.org",
+  "last_active": 1700000000
+ }
+}

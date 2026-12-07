@@ -1,0 +1,291 @@
+package management
+
+import (
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"sync"
+	"testing"
+
+	"github.com/kernaxis/ctrld-ai/internal/config"
+	"github.com/kernaxis/ctrld-ai/internal/controld/upstream"
+)
+
+// Fixtures in testdata are hand-written from the documented and observed
+// shapes, with fictitious identifiers; no captured account data.
+
+const (
+	readToken  = "read-token-for-tests"
+	writeToken = "write-token-for-tests"
+)
+
+type call struct {
+	method, path, query, auth, contentType, body string
+}
+
+type fakeAPI struct {
+	srv    *httptest.Server
+	mu     sync.Mutex
+	calls  []call
+	routes map[string]string // "GET /path" -> fixture file, or "status:NNN:file"
+}
+
+func newFakeAPI(t *testing.T, routes map[string]string) *fakeAPI {
+	t.Helper()
+	f := &fakeAPI{routes: routes}
+	f.srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		f.mu.Lock()
+		f.calls = append(f.calls, call{r.Method, r.URL.EscapedPath(), r.URL.RawQuery, r.Header.Get("Authorization"), r.Header.Get("Content-Type"), string(b)})
+		f.mu.Unlock()
+		route, ok := f.routes[r.Method+" "+r.URL.EscapedPath()]
+		if !ok {
+			route = "404:error_404.json"
+		}
+		status := 200
+		if s, file, found := strings.Cut(route, ":"); found {
+			switch s {
+			case "401":
+				status = 401
+			case "404":
+				status = 404
+			case "503":
+				status = 503
+			}
+			route = file
+		}
+		data, err := os.ReadFile(filepath.Join("testdata", route)) //nolint:gosec // G304: fixture names come from the test table
+		if err != nil {
+			t.Errorf("fixture %s: %v", route, err)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(status)
+		_, _ = w.Write(data)
+	}))
+	t.Cleanup(f.srv.Close)
+	return f
+}
+
+func (f *fakeAPI) options() Options { return Options{BaseURL: f.srv.URL, UserAgent: "test"} }
+
+func (f *fakeAPI) recorded() []call {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return append([]call(nil), f.calls...)
+}
+
+func newReader(t *testing.T, f *fakeAPI) *Reader {
+	t.Helper()
+	r, err := NewReader(config.NewSecret(readToken), f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r
+}
+
+func TestReaderDecodesObservedShapes(t *testing.T) {
+	f := newFakeAPI(t, map[string]string{
+		"GET /users":                          "users.json",
+		"GET /profiles":                       "profiles.json",
+		"GET /profiles/prof0001/filters":      "filters.json",
+		"GET /profiles/prof0001/groups":       "groups.json",
+		"GET /profiles/prof0001/rules/all":    "rules_all.json",
+		"GET /profiles/prof0001/default":      "default_set.json",
+		"GET /profiles/prof0002/default":      "default_none.json",
+		"GET /devices":                        "devices.json",
+		"GET /devices/types":                  "device_types.json",
+		"GET /access":                         "access_empty.json",
+		"GET /services/categories":            "categories.json",
+		"GET /services/categories/all":        "services_all.json",
+		"GET /analytics/levels":               "levels.json",
+		"GET /analytics/endpoints":            "analytics_endpoints.json",
+		"GET /ip":                             "ip.json",
+		"GET /profiles/prof0001/restrictions": "default_none.json", // no "restrictions" key
+	})
+	r := newReader(t, f)
+	ctx := context.Background()
+
+	u, err := r.User(ctx)
+	if err != nil || u.StatsEndpoint != "europe" || u.Org != nil {
+		t.Fatalf("User = %+v, %v", u, err)
+	}
+	profiles, err := r.Profiles(ctx)
+	if err != nil || len(profiles) != 1 || profiles[0].Summary.Rules.Count != 12 || profiles[0].Summary.Default.Do != 1 {
+		t.Fatalf("Profiles = %+v, %v", profiles, err)
+	}
+	filters, err := r.Filters(ctx, "prof0001")
+	if err != nil || filters[0].Action.Level != "ads_medium" || len(filters[0].Levels) != 2 {
+		t.Fatalf("Filters = %+v, %v", filters, err)
+	}
+	groups, err := r.Groups(ctx, "prof0001")
+	if err != nil || groups[0].PK != 42 || groups[0].Name != "Work" {
+		t.Fatalf("Groups = %+v, %v", groups, err)
+	}
+	rules, err := r.AllRules(ctx, "prof0001")
+	if err != nil || len(rules) != 2 || rules[1].Action.Do != 1 || rules[1].Action.Status != 0 || rules[1].Group != 42 {
+		t.Fatalf("AllRules = %+v, %v", rules, err)
+	}
+	if d, err := r.DefaultRule(ctx, "prof0001"); err != nil || d == nil || d.Do != 1 {
+		t.Fatalf("DefaultRule(set) = %+v, %v", d, err)
+	}
+	if d, err := r.DefaultRule(ctx, "prof0002"); err != nil || d != nil {
+		t.Fatalf("DefaultRule(none) = %+v, %v", d, err)
+	}
+	devices, err := r.Devices(ctx)
+	if err != nil || devices[0].Resolvers.UID != devices[0].PK || devices[0].Stats != 2 || devices[0].ParentDevice.ClientID != "laptop" {
+		t.Fatalf("Devices = %+v, %v", devices, err)
+	}
+	types, err := r.DeviceTypes(ctx)
+	if err != nil || types["router"].SetupURL == "" || len(types) != 2 {
+		t.Fatalf("DeviceTypes = %+v, %v", types, err)
+	}
+	if ips, err := r.KnownIPs(ctx, "abc123def4"); err != nil || len(ips) != 0 {
+		t.Fatalf("KnownIPs = %+v, %v", ips, err)
+	}
+	if cats, err := r.ServiceCategories(ctx); err != nil || cats[0].Count != 25 {
+		t.Fatalf("ServiceCategories = %+v, %v", cats, err)
+	}
+	if svcs, err := r.AllServices(ctx); err != nil || svcs[0].PK != "spotify" {
+		t.Fatalf("AllServices = %+v, %v", svcs, err)
+	}
+	if lv, err := r.AnalyticsLevels(ctx); err != nil || lv[1].PK != 2 {
+		t.Fatalf("AnalyticsLevels = %+v, %v", lv, err)
+	}
+	if ep, err := r.AnalyticsEndpoints(ctx); err != nil || ep[0].PK != "europe" {
+		t.Fatalf("AnalyticsEndpoints = %+v, %v", ep, err)
+	}
+	if ip, err := r.IP(ctx); err != nil || ip.ASN != 64500 {
+		t.Fatalf("IP = %+v, %v", ip, err)
+	}
+	if rs, err := r.ProfileRestrictions(ctx, "prof0001"); err != nil || len(rs) != 0 {
+		t.Fatalf("ProfileRestrictions(missing key) = %+v, %v", rs, err)
+	}
+
+	for _, c := range f.recorded() {
+		if c.method != http.MethodGet || c.auth != "Bearer "+readToken {
+			t.Errorf("unexpected call %+v", c)
+		}
+		if c.path == "/access" && c.query != "device_id=abc123def4" {
+			t.Errorf("access query = %q", c.query)
+		}
+	}
+	if r.Health().State != upstream.StateOK {
+		t.Errorf("health = %+v", r.Health())
+	}
+}
+
+func TestReaderEscapesPathParameters(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	_, err := newReader(t, f).Groups(context.Background(), "../users")
+	if !errors.Is(err, upstream.ErrNotFound) {
+		t.Fatalf("err = %v", err)
+	}
+	if got := f.recorded()[0].path; got != "/profiles/..%2Fusers/groups" {
+		t.Errorf("path = %q", got)
+	}
+	var apiErr *upstream.APIError
+	if !errors.As(err, &apiErr) || apiErr.Code != 40401 || apiErr.Op != "GET /profiles/{id}/groups" {
+		t.Errorf("err = %#v", err)
+	}
+}
+
+func TestReaderCannotWrite(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	r := newReader(t, f)
+	for _, m := range []string{http.MethodPost, http.MethodPut, http.MethodPatch, http.MethodDelete} {
+		_, err := r.c.Do(context.Background(), upstream.Request{Method: m, Op: m + " /profiles", Path: "/profiles"})
+		if !errors.Is(err, upstream.ErrMethodNotAllowed) {
+			t.Errorf("%s: err = %v", m, err)
+		}
+	}
+	if n := len(f.recorded()); n != 0 {
+		t.Errorf("%d mutations reached the API", n)
+	}
+}
+
+func TestWriterConstruction(t *testing.T) {
+	f := newFakeAPI(t, nil)
+	if _, err := NewWriter(&config.Config{}, f.options()); !errors.Is(err, ErrWritesDisabled) {
+		t.Errorf("no write token: err = %v", err)
+	}
+	// CONTROLD_DISABLE_WRITE leaves WriteEnabled false and clears the token.
+	if _, err := NewWriter(&config.Config{WriteToken: config.NewSecret(writeToken)}, f.options()); !errors.Is(err, ErrWritesDisabled) {
+		t.Errorf("writes disabled: err = %v", err)
+	}
+	if _, err := NewDestructive(&config.Config{DestructiveEnabled: true}, nil); !errors.Is(err, ErrWritesDisabled) {
+		t.Errorf("destructive without writer: err = %v", err)
+	}
+	w, err := NewWriter(&config.Config{WriteEnabled: true, WriteToken: config.NewSecret(writeToken)}, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := NewDestructive(&config.Config{WriteEnabled: true}, w); !errors.Is(err, ErrDestructiveDisabled) {
+		t.Errorf("destructive disabled: err = %v", err)
+	}
+}
+
+func TestWriterSendsMutationsWithWriteTokenOnly(t *testing.T) {
+	f := newFakeAPI(t, map[string]string{
+		"POST /profiles/prof0001/rules":          "default_set.json",
+		"DELETE /profiles/prof0001/groups/42":    "default_set.json",
+		"PUT /profiles/prof0001/rules/a.example": "503:error_404.json",
+	})
+	cfg := &config.Config{WriteEnabled: true, DestructiveEnabled: true, WriteToken: config.NewSecret(writeToken)}
+	w, err := NewWriter(cfg, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	if err := w.sendForm(ctx, http.MethodPost, "POST /profiles/{id}/rules", "/profiles/prof0001/rules",
+		map[string][]string{"hostnames[]": {"a.example"}, "do": {"0"}, "status": {"1"}}); err != nil {
+		t.Fatalf("sendForm: %v", err)
+	}
+	d, err := NewDestructive(cfg, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := d.delete(ctx, "DELETE /profiles/{id}/groups/{folder}", "/profiles/prof0001/groups/42", nil); err != nil {
+		t.Fatalf("delete: %v", err)
+	}
+	// A failed mutation is not replayed.
+	if err := w.sendJSON(ctx, http.MethodPut, "PUT /profiles/{id}/rules/{hostname}", "/profiles/prof0001/rules/a.example", map[string]int{"status": 0}); !errors.Is(err, upstream.ErrUnavailable) {
+		t.Fatalf("sendJSON: %v", err)
+	}
+	// Reads are refused before the network.
+	if _, err := w.c.Do(ctx, upstream.Request{Method: http.MethodGet, Op: "GET /profiles", Path: "/profiles"}); !errors.Is(err, upstream.ErrMethodNotAllowed) {
+		t.Fatalf("writer GET: %v", err)
+	}
+
+	calls := f.recorded()
+	if len(calls) != 3 {
+		t.Fatalf("calls = %+v", calls)
+	}
+	for _, c := range calls {
+		if c.auth != "Bearer "+writeToken {
+			t.Errorf("%s %s used %q", c.method, c.path, c.auth)
+		}
+	}
+	if calls[0].contentType != "application/x-www-form-urlencoded" || !strings.Contains(calls[0].body, "hostnames%5B%5D=a.example") {
+		t.Errorf("form call = %+v", calls[0])
+	}
+	if calls[2].contentType != "application/json" || calls[2].body != `{"status":0}` {
+		t.Errorf("json call = %+v", calls[2])
+	}
+}
+
+func TestVerifyToken(t *testing.T) {
+	f := newFakeAPI(t, map[string]string{"GET /users": "users.json"})
+	if err := VerifyToken(context.Background(), config.NewSecret(writeToken), f.options()); err != nil {
+		t.Fatalf("valid token: %v", err)
+	}
+	f.routes["GET /users"] = "401:error_404.json"
+	if err := VerifyToken(context.Background(), config.NewSecret("revoked"), f.options()); !errors.Is(err, upstream.ErrUnauthorized) {
+		t.Fatalf("revoked token: %v", err)
+	}
+}

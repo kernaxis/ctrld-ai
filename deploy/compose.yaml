@@ -1,0 +1,46 @@
+# Example deployment of ctrld-ai. See docs/deployment.md.
+#
+# Create the secret files next to this file first, one token per file (a
+# trailing newline is ignored):
+#   secrets/controld_read_token   Control D API token with read access
+#   secrets/mcp_auth_token        inbound token for MCP clients, 32+ characters
+# Outside Swarm, Compose bind-mounts secret files with their host ownership,
+# and the container runs as uid 65532: give them to that uid, readable by it
+# only.
+#   sudo chown 65532:65532 secrets/* && sudo chmod 0400 secrets/*
+# The server listens on 127.0.0.1 only: put a TLS reverse proxy in front of it
+# before exposing it to other hosts.
+name: ctrld-ai
+
+services:
+  ctrld-ai:
+    image: ghcr.io/kernaxis/ctrld-ai:latest
+    restart: unless-stopped
+    # In-flight requests get up to 15 seconds to finish on SIGTERM.
+    stop_grace_period: 20s
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      CONTROLD_API_TOKEN_READ_FILE: /run/secrets/controld_read_token
+      MCP_AUTH_TOKEN_FILE: /run/secrets/mcp_auth_token
+      # Writes stay off until P7 ships write tools; a write token would then be
+      # added as another secret with CONTROLD_API_TOKEN_WRITE_FILE.
+      # Behind a reverse proxy on this host, trust it for client addresses:
+      # MCP_TRUSTED_PROXIES: 172.16.0.0/12
+      LOG_FORMAT: json
+    secrets:
+      - controld_read_token
+      - mcp_auth_token
+    # The process writes nothing to disk and needs no privilege.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 128m
+    pids_limit: 64
+    # The image's HEALTHCHECK probes /readyz with `ctrld-ai -healthcheck`.
+
+secrets:
+  controld_read_token:
+    file: ./secrets/controld_read_token
+  mcp_auth_token:
+    file: ./secrets/mcp_auth_token

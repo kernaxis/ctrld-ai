@@ -1,0 +1,33 @@
+# Version updates run on the 1st and 15th (UTC); Dependabot has no native fortnightly interval.
+version: 2
+updates:
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 5 1,15 * *"
+    cooldown:
+      default-days: 7
+    groups:
+      go-dependencies:
+        patterns: ["*"]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 5 1,15 * *"
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ["*"]
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: cron
+      cronjob: "0 5 1,15 * *"
+    cooldown:
+      default-days: 7
+    groups:
+      base-images:
+        patterns: ["*"]
