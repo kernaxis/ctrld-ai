@@ -97,6 +97,7 @@ func TestReaderDecodesObservedShapes(t *testing.T) {
 		"GET /profiles/prof0001/rules/all":    "rules_all.json",
 		"GET /profiles/prof0001/default":      "default_set.json",
 		"GET /profiles/prof0002/default":      "default_none.json",
+		"GET /profiles/prof0003/default":      "default_unwrapped.json",
 		"GET /devices":                        "devices.json",
 		"GET /devices/types":                  "device_types.json",
 		"GET /access":                         "access_empty.json",
@@ -135,6 +136,10 @@ func TestReaderDecodesObservedShapes(t *testing.T) {
 	}
 	if d, err := r.DefaultRule(ctx, "prof0002"); err != nil || d != nil {
 		t.Fatalf("DefaultRule(none) = %+v, %v", d, err)
+	}
+	// A new profile answers with the action directly in body.
+	if d, err := r.DefaultRule(ctx, "prof0003"); err != nil || d == nil || d.Do != 0 {
+		t.Fatalf("DefaultRule(unwrapped) = %+v, %v", d, err)
 	}
 	devices, err := r.Devices(ctx)
 	if err != nil || devices[0].Resolvers.UID != devices[0].PK || devices[0].Stats != 2 || devices[0].ParentDevice.ClientID != "laptop" {

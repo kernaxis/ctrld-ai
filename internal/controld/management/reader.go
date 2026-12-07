@@ -158,17 +158,30 @@ func (r *Reader) AllRules(ctx context.Context, profileID string) ([]Rule, error)
 }
 
 // DefaultRule returns a profile's default rule, or nil when none is set.
+// The action comes either wrapped in body.default or, as observed on a newly
+// created profile, directly in body.
 func (r *Reader) DefaultRule(ctx context.Context, profileID string) (*Action, error) {
-	var raw json.RawMessage
-	if err := r.get(ctx, "GET /profiles/{id}/default", upstream.PathOf("profiles", profileID, "default"), nil, "default", &raw); err != nil {
+	const op = "GET /profiles/{id}/default"
+	var body map[string]json.RawMessage
+	if err := r.get(ctx, op, upstream.PathOf("profiles", profileID, "default"), nil, "", &body); err != nil {
 		return nil, err
+	}
+	raw, wrapped := body["default"]
+	if !wrapped {
+		if _, direct := body["do"]; !direct {
+			return nil, nil
+		}
+		var err error
+		if raw, err = json.Marshal(body); err != nil {
+			return nil, err
+		}
 	}
 	// "No default" is an empty array, not null.
 	if t := bytes.TrimSpace(raw); len(t) == 0 || t[0] == '[' || bytes.Equal(t, []byte("null")) {
 		return nil, nil
 	}
 	var a Action
-	if err := r.c.DecodeJSON(upstream.Request{Method: "GET", Op: "GET /profiles/{id}/default"}, raw, &a); err != nil {
+	if err := r.c.DecodeJSON(upstream.Request{Method: "GET", Op: op}, raw, &a); err != nil {
 		return nil, err
 	}
 	return &a, nil
