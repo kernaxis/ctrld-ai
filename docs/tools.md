@@ -79,7 +79,7 @@ cannot be discovered, they return the discovery error.
 | Tool | Arguments | Returns |
 |------|-----------|---------|
 | `get_analytics_availability` | — | Retention per data scope, oldest queryable time, analytics level of each endpoint. |
-| `search_query_log` | window, filters, `page`, `page_size` (≤ 200), `order`, `include_client_details` | One page of logged queries. No total: follow `next_page` while `may_have_more`. |
+| `search_query_log` | window, filters, `page`, `page_size` (50 by default, ≤ 200), `order`, `include_client_details` | One page of logged queries. No total: follow `next_page` while `may_have_more`. |
 | `get_query_stats` | window, filters, `group_by`, `limit` (≤ 100) | A total, or the top groups of a dimension. |
 | `get_query_timeseries` | window, filters, `group_by`, `points` (≤ 200) | Counts over time, optionally per group. |
 | `get_query_trends` | window, filters, `group_by` (required), `limit` | Per group: current and baseline counts and the relative change. |

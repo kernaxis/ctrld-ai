@@ -225,14 +225,19 @@ func (s *Service) AnalyticsAvailability(ctx context.Context) (Availability, erro
 
 // maxLogPageSize keeps one page under about 100 KB: a record with client
 // details is about 430 bytes (measured), and Control D would allow 500.
-const maxLogPageSize = 200
+// defaultLogPageSize keeps an unparameterized call near 30 KB (about 600
+// bytes per record were measured over MCP), which a model's context absorbs.
+const (
+	maxLogPageSize     = 200
+	defaultLogPageSize = 50
+)
 
 // QueryLogRequest is the input of search_query_log.
 type QueryLogRequest struct {
 	WindowRequest
 	QueryFilters
 	Page                 int    `json:"page,omitempty" jsonschema:"page number, from 0"`
-	PageSize             int    `json:"page_size,omitempty" jsonschema:"records per page (default 100, at most 200)"`
+	PageSize             int    `json:"page_size,omitempty" jsonschema:"records per page (default 50, at most 200)"`
 	Order                string `json:"order,omitempty" jsonschema:"desc (newest first, default) or asc"`
 	IncludeClientDetails bool   `json:"include_client_details,omitempty" jsonschema:"also return source IP, its location and network, and resolved addresses (personal data)"`
 }
@@ -287,7 +292,7 @@ func (s *Service) SearchQueryLog(ctx context.Context, r QueryLogRequest) (QueryL
 	size := r.PageSize
 	switch {
 	case size == 0:
-		size = DefaultLimit
+		size = defaultLogPageSize
 	case size < 0 || size > maxLogPageSize:
 		return QueryLogResult{}, fmt.Errorf("%w: page_size must be between 1 and %d", ErrInvalidArgument, maxLogPageSize)
 	}

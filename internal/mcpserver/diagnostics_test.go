@@ -233,7 +233,8 @@ func TestAnalyticsTools(t *testing.T) {
 	an.mu.Lock()
 	req = an.lastReq
 	an.mu.Unlock()
-	if log.Records[0].Details == nil || log.Records[0].Details.SourceIP != "192.0.2.10" || req.Filters.SearchQuestionMode != "endsWith" {
+	if log.Records[0].Details == nil || log.Records[0].Details.SourceIP != "192.0.2.10" || req.Filters.SearchQuestionMode != "endsWith" ||
+		req.PageSize != 50 || log.PageSize != 50 {
 		t.Errorf("details = %+v, filters = %+v", log.Records[0].Details, req.Filters)
 	}
 
