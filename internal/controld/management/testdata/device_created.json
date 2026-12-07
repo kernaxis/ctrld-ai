@@ -1,0 +1,1 @@
+{"success":true,"body":{"PK":"new000dev1","device_id":"new000dev1","name":"Lab","status":1,"stats":0,"profile":{"PK":"prof0001","name":"Home"},"resolvers":{"uid":"new000dev1","doh":"https://dns.controld.com/new000dev1","dot":"new000dev1.dns.controld.com"}}}
