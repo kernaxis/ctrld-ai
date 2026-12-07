@@ -8,9 +8,9 @@ analytics.
 ctrld-ai is not affiliated with Control D.
 
 > **Status: early development.** Read-only tools cover the account, profiles,
-> filters, services, custom rules, endpoints and the service catalog. DNS
-> analytics, diagnostics and write tools come next. See the
-> [roadmap](docs/roadmap.md).
+> filters, services, custom rules, endpoints, the service catalog, DNS
+> analytics, and policy diagnostics ("why is this domain blocked?"). Write
+> tools come next. See the [roadmap](docs/roadmap.md).
 
 ## Design goals
 

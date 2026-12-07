@@ -1,6 +1,8 @@
 # Tools
 
-Every tool below only reads the Control D account. All of them carry the MCP
+Every tool below only reads the Control D account. The live verdict tool
+also performs a real DNS lookup on an endpoint, which Control D is asked not
+to log. All of them carry the MCP
 annotations `readOnlyHint` and `idempotentHint`; those that call Control D
 also carry `openWorldHint`. Results are returned as structured content with
 an output schema, and as the same JSON in a text block.
@@ -44,6 +46,83 @@ an output schema, and as the same JSON in a text block.
 | `list_service_categories` | — | Catalog categories with service counts. |
 | `list_proxies` | `search`, paging | Redirect locations (ID, city, country). |
 
+### Diagnostics
+
+Always available: they only need the Management API.
+
+| Tool | Arguments | Returns |
+|------|-----------|---------|
+| `explain_domain_policy` | `endpoint` or `profile`, `domain`, `type`, `evidence_window` | Why a domain is blocked, bypassed or redirected. See [reading an explanation](#reading-an-explanation). |
+| `audit_profile` | `profile` | Findings with an ID, a severity (`info` or `warning`), an explanation and up to 50 affected items. |
+| `compare_profiles` | `profile_a`, `profile_b` | Per section (default rule, filters, services, custom rules, options): entries only on one side, entries that differ, identical count. At most 100 entries per list. |
+
+Audit findings: `disabled_rules`, `duplicate_rules`, `redundant_rules` (a
+broader rule with the same action covers the rule's own pattern; a hint,
+checked on one name per rule), `opposite_wildcard_pairs` (`X` and `*.X` with
+different actions), `empty_folders`, `disabled_folders_with_rules`,
+`unenforced_profile`, `no_filters_default_bypass`, `protection_options_off`.
+There is no score.
+
+### Live verdict
+
+Registered unless `CONTROLD_DISABLE_DOH_VERDICT=true`.
+
+| Tool | Arguments | Returns |
+|------|-----------|---------|
+| `check_domain_verdict` | `endpoint`, `domain`, `type` (default `A`) | Action, deciding layer (`custom_rule`, `service`, `filter`, `default`), matching rule, service or filter, and the answers. Labeled unofficial. |
+
+### Analytics
+
+Registered unless `CONTROLD_DISABLE_ANALYTICS=true`. While the Analytics host
+cannot be discovered, they return the discovery error.
+
+| Tool | Arguments | Returns |
+|------|-----------|---------|
+| `get_analytics_availability` | — | Retention per data scope, oldest queryable time, analytics level of each endpoint. |
+| `search_query_log` | window, filters, `page`, `page_size` (≤ 200), `order`, `include_client_details` | One page of logged queries. No total: follow `next_page` while `may_have_more`. |
+| `get_query_stats` | window, filters, `group_by`, `limit` (≤ 100) | A total, or the top groups of a dimension. |
+| `get_query_timeseries` | window, filters, `group_by`, `points` (≤ 200) | Counts over time, optionally per group. |
+| `get_query_trends` | window, filters, `group_by` (required), `limit` | Per group: current and baseline counts and the relative change. |
+| `list_query_clients` | `endpoint`, `include_details`, paging | Clients seen behind endpoints, with their OS. |
+
+- **Window**: `last` (`30m`, `24h`, `7d`) or `start` and `end` in RFC 3339;
+  the last 24 hours by default. The query log reaches back 33 days,
+  statistics 368 days.
+- **Filters**: `endpoint`, `profile` (ID or name), `client`, `action`
+  (`failed`, `block`, `bypass`, `spoof`, `redirect`), `trigger` (`default`,
+  `grule`, `filter`, `service`, `custom`, `rebind`), `trigger_value`,
+  `domain` with `domain_match` (`exact` by default, `includes`,
+  `startsWith`, `endsWith`, `excludes`, `apex`), `protocol` (`legacy`,
+  `doh`, `dot`, `doh3`, `doq`), `rr_type`.
+- **`group_by`**: `action`, `trigger`, `trigger_value`, `domain`,
+  `protocol`, `status_code`, `rr_type`, `endpoint`, `client`, `profile`,
+  `spoof_target`, `src_asn`, `dst_asn`. Control D rejects other dimensions.
+- **Personal data**: source addresses, their location and network, and
+  resolved addresses appear only with `include_client_details`; client host
+  names, IP and MAC addresses only with `include_details`. Client IDs are
+  often device names.
+
+## Reading an explanation
+
+`explain_domain_policy` gathers up to three sources in parallel, within 20
+seconds, and never fails because one of them does:
+
+| Source | What it is | Limits |
+|--------|------------|--------|
+| `live_verdict` | The resolver's own verdict for the endpoint, now. | Unofficial. With a profile instead of an endpoint, it is taken on an endpoint that enforces only that profile, if there is one. |
+| `query_log` | The latest logged queries of the domain (24 hours by default). | Needs the full analytics level; may predate a configuration change. |
+| `configuration` | A walk of the enforced profiles: custom rules, then service rules and filters, then the default rule. | Custom-rule matching follows an observed model (the closest pattern wins; for a subdomain `*.X` beats `X`). Services and filters do not list their domains, so when no custom rule matches and the profile has any, the result is `determined: false` with the fallback default rule. |
+
+`conclusion` comes from the first available of `live_verdict`, `query_log`,
+`configuration_model`; `concluded_by` says which. `discrepancies` lists every
+disagreement with the conclusion, and `sources` says why a source was not
+used.
+
+Not verified against Control D, and reported as such in `configuration.notes`:
+the effect of a disabled folder on its rules, the precedence between two
+profiles enforced by one endpoint (taken from the documentation), and which
+of two equally close rules applies.
+
 Option values are shown as Control D encodes them. Toggles are labeled `on`
 or `off`; dropdowns whose choices are keyed by value get the choice name. A
 dropdown whose catalog lists choices without values (for example the EDNS
@@ -54,5 +133,4 @@ map to the choices was not observed.
 
 - Organization tools (organization, members, sub-organizations, internal
   domains): deferred until they can be tested on an Organization account.
-- DNS analytics and diagnostics: phase 5.
 - Writes: phase 7.

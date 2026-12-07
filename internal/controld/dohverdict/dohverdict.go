@@ -195,18 +195,29 @@ func answerOf(m map[string]any) Answer {
 	return a
 }
 
+// NormalizeName trims spaces and the trailing dot of a DNS name and checks
+// that it is an ASCII name (letters, digits, hyphens, underscores). Case is
+// kept. Internationalized names must be given in punycode.
+func NormalizeName(name string) (string, error) {
+	name = strings.TrimSuffix(strings.TrimSpace(name), ".")
+	if name == "" || len(name) > maxNameLen {
+		return "", fmt.Errorf("%w: name must be 1 to %d characters", ErrInvalidInput, maxNameLen)
+	}
+	for _, label := range strings.Split(name, ".") {
+		if !labelPattern.MatchString(label) {
+			return "", fmt.Errorf("%w: %q is not an ASCII DNS name (internationalized names must be given in punycode form)", ErrInvalidInput, name)
+		}
+	}
+	return name, nil
+}
+
 func validate(endpointID, name, qtype string) (string, string, error) {
 	if !endpointPattern.MatchString(endpointID) {
 		return "", "", fmt.Errorf("%w: endpoint ID must be alphanumeric", ErrInvalidInput)
 	}
-	name = strings.TrimSuffix(strings.TrimSpace(name), ".")
-	if name == "" || len(name) > maxNameLen {
-		return "", "", fmt.Errorf("%w: name must be 1 to %d characters", ErrInvalidInput, maxNameLen)
-	}
-	for _, label := range strings.Split(name, ".") {
-		if !labelPattern.MatchString(label) {
-			return "", "", fmt.Errorf("%w: %q is not an ASCII DNS name (internationalized names must be given in punycode form)", ErrInvalidInput, name)
-		}
+	name, err := NormalizeName(name)
+	if err != nil {
+		return "", "", err
 	}
 	qtype = strings.ToUpper(strings.TrimSpace(qtype))
 	if qtype == "" {

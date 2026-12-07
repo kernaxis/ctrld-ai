@@ -82,9 +82,15 @@ in [configuration](configuration.md#client-addresses).
 
 Tools return account configuration to the MCP client and, through it, to the
 model: profile and endpoint names, custom-rule patterns, resolver addresses
-and the source IP addresses Control D has seen for an endpoint. Treat MCP
-transcripts as account data. `get_account` returns no email, billing or
-security settings.
+and the source IP addresses Control D has seen for an endpoint. Analytics
+tools add browsing history: queried domains, with the endpoint and client
+(often a device name) that asked. Treat MCP transcripts as account data.
+
+Personal fields are opt-in per call: `search_query_log` returns source
+addresses, their location and resolved addresses only with
+`include_client_details`, and `list_query_clients` returns host names, IP and
+MAC addresses only with `include_details`. `get_account` returns no email,
+billing or security settings. None of this is logged by ctrld-ai.
 
 ## Unofficial DNS verdicts
 

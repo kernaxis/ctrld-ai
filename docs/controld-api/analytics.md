@@ -95,6 +95,15 @@ count }`, with fewer points than `limit` possible; `timeseries/{group}` →
 `count` becomes a map keyed by group value; `trend/{group}` →
 `body.groups[] { group, baseline, current }`.
 
+Grouping dimensions accepted by `count/{group}`, `timeseries/{group}` and
+`trend/{group}` (checked on 2026-12-07): `action`, `trigger`, `triggerValue`,
+`question`, `protocol`, `statusCode`, `rrType`, `endpointId`, `clientId`,
+`profileId`, `spoofTarget`, `srcAsn`, `dstAsn`. Others (`country`,
+`category`, `service`, `apex`, …) return `400` "invalid group provided".
+
+A logged record with client details is about 430 bytes of tool output, so a
+full 500-record page is over 200 KB; ctrld-ai caps pages at 200.
+
 `GET /v2/client` → `body.items`, a map keyed by endpoint ID of
 `{ lastActivityTime, clients }`, where `clients` is a map keyed by client ID.
 Client IDs can be human-readable device names. Metadata fields vary per client

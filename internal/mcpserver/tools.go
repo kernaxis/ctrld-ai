@@ -76,3 +76,47 @@ func registerReadTools(s *mcp.Server, t *tools.Service) {
 		"List the proxy locations Control D can redirect traffic through, optionally filtered by city or country."+pagingNote,
 		t.ListProxies)
 }
+
+const windowNote = " Time windows take last (such as 24h or 7d) or start and end in RFC 3339; the default is the last 24 hours."
+
+// registerDiagnosticTools adds the configuration diagnostics, and the live
+// verdict and analytics tools when their sources are enabled.
+func registerDiagnosticTools(s *mcp.Server, t *tools.Service) {
+	addReadTool(s, "explain_domain_policy", "Explain a domain's policy",
+		"Explain why a domain is blocked, bypassed or redirected for an endpoint (preferred) or a profile. Combines three sources and says which one decided: the live verdict from the Control D resolver (unofficial; performs a real DNS lookup that is not logged), the latest logged queries of the domain, and a walk of the configuration (custom rules matched with an observed model, then services, filters and the default rule). Disagreements between sources are listed.",
+		t.ExplainDomain)
+	addReadTool(s, "audit_profile", "Audit a profile",
+		"Check a profile for disabled, duplicate or redundant custom rules, plain and wildcard rules with opposite actions, empty or disabled folders, missing protection options, and whether any endpoint enforces it. Returns findings with severity and the affected items; no score.",
+		t.AuditProfile)
+	addReadTool(s, "compare_profiles", "Compare two profiles",
+		"Compare two profiles: default rule, enabled filters and levels, service rules, custom rules and options set. Each section lists what only one side has and what differs, at most 100 entries per list.",
+		t.CompareProfiles)
+
+	if t.HasVerdicts() {
+		addReadTool(s, "check_domain_verdict", "Live DNS verdict",
+			"Resolve a domain through an endpoint's Control D resolver and return the verdict: action, deciding layer (custom_rule, service, filter or default), the matching rule, service or filter, and the answers. Unofficial source: an undocumented resolver extension. The lookup is real but asks Control D not to log it.",
+			t.CheckVerdict)
+	}
+
+	if !t.HasAnalytics() {
+		return
+	}
+	addReadTool(s, "get_analytics_availability", "Analytics availability",
+		"Return analytics retention (query log and statistics), the oldest queryable time, and the analytics level of each endpoint: the query log needs the full level.",
+		func(ctx context.Context, _ struct{}) (tools.Availability, error) { return t.AnalyticsAvailability(ctx) })
+	addReadTool(s, "search_query_log", "Search the DNS query log",
+		"Search logged DNS queries (33-day retention) by endpoint, profile, client, action, deciding layer (trigger), domain, protocol or type. Returns one page, newest first by default; Control D reports no total, so follow next_page while may_have_more is true. Source addresses and resolved IPs are only returned with include_client_details."+windowNote,
+		t.SearchQueryLog)
+	addReadTool(s, "get_query_stats", "DNS query statistics",
+		"Count DNS queries matching filters, in total or as the top groups of a dimension (group_by), for example the most blocked domains (group_by domain, action block) or the busiest clients. Statistics reach back 368 days."+windowNote,
+		t.QueryStats)
+	addReadTool(s, "get_query_timeseries", "DNS query time series",
+		"Return DNS query counts over time, optionally split by a dimension (group_by). Control D chooses the step from the window and the number of points."+windowNote,
+		t.QueryTimeseries)
+	addReadTool(s, "get_query_trends", "DNS query trends",
+		"Compare query counts per group (group_by) in the window with a baseline window chosen by Control D, with the relative change, to spot what grew or dropped."+windowNote,
+		t.QueryTrends)
+	addReadTool(s, "list_query_clients", "Clients seen by analytics",
+		"List the clients (devices behind endpoints) seen by Control D analytics, optionally for one endpoint, with their OS. Host names, IP and MAC addresses are only returned with include_details."+pagingNote,
+		t.ListQueryClients)
+}

@@ -118,5 +118,13 @@ func (c *controlD) upstreams() mcpserver.Upstreams {
 	if c.DoH != nil {
 		h["doh_verdict"] = c.DoH.Health
 	}
-	return mcpserver.Upstreams{Tools: tools.New(c.Reader), Health: h}
+	// Assign only non-nil clients: a nil pointer in an interface is not nil.
+	var src tools.Sources
+	if c.Analytics != nil {
+		src.Analytics = c.Analytics
+	}
+	if c.DoH != nil {
+		src.Verdicts = c.DoH
+	}
+	return mcpserver.Upstreams{Tools: tools.New(c.Reader, src), Health: h}
 }

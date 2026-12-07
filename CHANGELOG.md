@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Diagnostics: `explain_domain_policy` (combines the live verdict, the query
+  log and a configuration walk, and reports disagreements), `audit_profile`
+  and `compare_profiles`.
+- `check_domain_verdict`, when DoH verdicts are enabled.
+- Analytics tools, when analytics is enabled: `get_analytics_availability`,
+  `search_query_log`, `get_query_stats`, `get_query_timeseries`,
+  `get_query_trends` and `list_query_clients`. Personal fields are returned
+  only on request.
 - Read-only tools: `get_account`, `list_profiles`, `get_profile_settings`,
   `list_profile_filters`, `list_profile_services`, `list_rule_folders`,
   `list_custom_rules`, `list_endpoints`, `get_endpoint`, `search_services`,

@@ -3,6 +3,8 @@ package tools
 import (
 	"fmt"
 
+	"github.com/kernaxis/ctrld-ai/internal/diagnostics"
+
 	"github.com/kernaxis/ctrld-ai/internal/controld/management"
 )
 
@@ -14,20 +16,8 @@ type Action struct {
 	Via     string `json:"via,omitempty" jsonschema:"redirect target: a proxy location or an address"`
 }
 
-// actionLabel names Control D action codes (docs/controld-api).
-func actionLabel(do int) string {
-	switch do {
-	case 0:
-		return "block"
-	case 1:
-		return "bypass"
-	case 2:
-		return "spoof"
-	case 3:
-		return "redirect"
-	}
-	return fmt.Sprintf("unknown(%d)", do)
-}
+// actionLabel names Control D action codes.
+func actionLabel(do int) string { return diagnostics.ActionLabel(do) }
 
 // actionCode parses a label back into a code for filters.
 func actionCode(label string) (int, error) {

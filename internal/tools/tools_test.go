@@ -136,3 +136,31 @@ func TestCache(t *testing.T) {
 		t.Fatalf("after error = %d (errors must not be cached)", v)
 	}
 }
+
+func TestWindow(t *testing.T) {
+	now := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	w, err := WindowRequest{}.resolve(now, rawRetention)
+	if err != nil || w.End != now || w.Start != now.Add(-24*time.Hour) {
+		t.Errorf("default = %+v, %v", w, err)
+	}
+	w, err = WindowRequest{Last: "7d"}.resolve(now, rawRetention)
+	if err != nil || w.Start != now.AddDate(0, 0, -7) {
+		t.Errorf("7d = %+v, %v", w, err)
+	}
+	w, err = WindowRequest{Start: "2026-12-01T00:00:00+01:00"}.resolve(now, rawRetention)
+	if err != nil || w.Start != time.Date(2026, 11, 30, 23, 0, 0, 0, time.UTC) || w.End != now {
+		t.Errorf("start only = %+v, %v", w, err)
+	}
+	for _, r := range []WindowRequest{
+		{Last: "0h"}, {Last: "-1h"}, {Last: "1w"}, {Last: "34d"}, {End: "2026-12-01T00:00:00Z"},
+		{Start: "yesterday"}, {Start: "2026-10-01T00:00:00Z"}, {Start: "2026-12-08T00:00:00Z"},
+		{Start: "2026-12-01T00:00:00Z", End: "2026-12-09T00:00:00Z"}, {Last: "1h", Start: "2026-12-01T00:00:00Z"},
+	} {
+		if _, err := r.resolve(now, rawRetention); !errors.Is(err, ErrInvalidArgument) {
+			t.Errorf("%+v accepted: %v", r, err)
+		}
+	}
+	if _, err := (WindowRequest{Last: "300d"}).resolve(now, aggRetention); err != nil {
+		t.Errorf("300d statistics rejected: %v", err)
+	}
+}

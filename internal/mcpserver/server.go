@@ -47,6 +47,7 @@ func NewServer(cfg *config.Config, build BuildInfo, up Upstreams, logger *slog.L
 	registerServerInfo(s, cfg, build, up.Health)
 	if up.Tools != nil {
 		registerReadTools(s, up.Tools)
+		registerDiagnosticTools(s, up.Tools)
 	}
 	return s
 }

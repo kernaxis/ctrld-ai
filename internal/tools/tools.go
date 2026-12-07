@@ -11,6 +11,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/kernaxis/ctrld-ai/internal/controld/analytics"
+	"github.com/kernaxis/ctrld-ai/internal/controld/dohverdict"
 	"github.com/kernaxis/ctrld-ai/internal/controld/management"
 )
 
@@ -46,19 +48,50 @@ var (
 // stale as soon as anything writes to the account.
 const catalogTTL = time.Hour
 
-// Service holds the read-only tool logic.
+// Analytics is the subset of the Analytics API the tools use.
+// *analytics.Client implements it.
+type Analytics interface {
+	DataAvailability(ctx context.Context) (*analytics.DataAvailability, error)
+	ActivityLog(ctx context.Context, r analytics.ActivityPageRequest) (*analytics.ActivityPage, error)
+	Count(ctx context.Context, w analytics.Window, f analytics.Filters) (*analytics.Count, error)
+	CountBy(ctx context.Context, group string, w analytics.Window, f analytics.Filters, limit int) (*analytics.GroupCounts, error)
+	Timeseries(ctx context.Context, w analytics.Window, f analytics.Filters, limit int) (*analytics.Timeseries, error)
+	TimeseriesBy(ctx context.Context, group string, w analytics.Window, f analytics.Filters, limit int) (*analytics.GroupedTimeseries, error)
+	Trend(ctx context.Context, group string, w analytics.Window, f analytics.Filters, limit int) (*analytics.Trend, error)
+	Clients(ctx context.Context) (map[string]analytics.EndpointClients, error)
+}
+
+// Verdicts looks up live DNS verdicts. *dohverdict.Client implements it.
+type Verdicts interface {
+	Lookup(ctx context.Context, endpointID, name, qtype string) (*dohverdict.Verdict, error)
+}
+
+// Sources are the optional data sources. A nil field disables the tools
+// and explanation parts that need it.
+type Sources struct {
+	Analytics Analytics
+	Verdicts  Verdicts
+}
+
+// Service holds the tool logic.
 type Service struct {
 	m          Management
+	an         Analytics
+	doh        Verdicts
+	now        func() time.Time
 	services   *cached[[]management.Service]
 	categories *cached[[]management.ServiceCategory]
 	options    *cached[[]management.Option]
 	proxies    *cached[[]management.Proxy]
 }
 
-// New returns the tool logic backed by m.
-func New(m Management) *Service {
+// New returns the tool logic backed by m and the optional sources.
+func New(m Management, src Sources) *Service {
 	return &Service{
 		m:          m,
+		an:         src.Analytics,
+		doh:        src.Verdicts,
+		now:        time.Now,
 		services:   newCached(catalogTTL, m.AllServices),
 		categories: newCached(catalogTTL, m.ServiceCategories),
 		options:    newCached(catalogTTL, m.Options),
@@ -140,3 +173,9 @@ func unixTime(sec int64) *time.Time {
 	t := time.Unix(sec, 0).UTC()
 	return &t
 }
+
+// HasAnalytics reports whether the Analytics tools can be offered.
+func (s *Service) HasAnalytics() bool { return s.an != nil }
+
+// HasVerdicts reports whether live DNS verdicts are available.
+func (s *Service) HasVerdicts() bool { return s.doh != nil }

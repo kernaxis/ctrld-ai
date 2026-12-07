@@ -78,6 +78,11 @@ func (f *fakeManagement) fail(path string, status int) {
 
 func startTools(t *testing.T) (*mcp.ClientSession, *fakeManagement) {
 	t.Helper()
+	return startToolsWith(t, tools.Sources{})
+}
+
+func startToolsWith(t *testing.T, src tools.Sources) (*mcp.ClientSession, *fakeManagement) {
+	t.Helper()
 	fake := &fakeManagement{status: map[string]int{}}
 	srv := httptest.NewServer(fake)
 	t.Cleanup(srv.Close)
@@ -86,7 +91,7 @@ func startTools(t *testing.T) (*mcp.ClientSession, *fakeManagement) {
 		t.Fatal(err)
 	}
 	endpoint, _ := startStackWith(t, tokenConfig(), mcpserver.Upstreams{
-		Tools:  tools.New(reader),
+		Tools:  tools.New(reader, src),
 		Health: map[string]func() upstream.HealthSnapshot{"management": reader.Health},
 	})
 	return connect(t, endpoint, http.Header{"Authorization": {"Bearer " + token}}), fake
@@ -131,7 +136,8 @@ func TestToolsAreListedReadOnly(t *testing.T) {
 	}
 	want := []string{"get_server_info", "get_account", "list_profiles", "get_profile_settings", "list_profile_filters",
 		"list_profile_services", "list_rule_folders", "list_custom_rules", "list_endpoints", "get_endpoint",
-		"search_services", "list_service_categories", "list_proxies"}
+		"search_services", "list_service_categories", "list_proxies",
+		"explain_domain_policy", "audit_profile", "compare_profiles"}
 	got := map[string]*mcp.Tool{}
 	for _, tl := range list.Tools {
 		got[tl.Name] = tl

@@ -14,7 +14,7 @@ Status legend: `planned` · `in progress` · `done`.
 | P2 | Streamable HTTP transport and inbound bearer authentication | done |
 | P3 | Management, Analytics and DoH verdict clients, read/write separation | done |
 | P4 | Read-only MCP tools | done |
-| P5 | DNS analytics and diagnostic tools | planned |
+| P5 | DNS analytics and diagnostic tools | done |
 | P6 | Packaging, release automation, documentation | planned |
 | P7 | Write and administration tools | planned |
 | P8 | Additional transports and authentication mechanisms | planned |
@@ -133,6 +133,12 @@ explanation using the observed custom-rule model, profile comparison, profile
 audit), live verdicts from the DoH client when enabled, then analytics-backed tools
 (query history search, aggregated statistics, time series, clients) and
 investigations combining both. Analytics tools are conditionally registered.
+
+Outcome: `internal/diagnostics` (pure policy model, audit, comparison) and
+ten tools listed in [tools](tools.md). Investigations combine through
+`explain_domain_policy` and `get_query_stats`; no dedicated investigation
+tool. Not verified on a live account: disabled-folder semantics and
+two-profile precedence, which need write access to a sandbox.
 
 ## P6 — Packaging and release
 
