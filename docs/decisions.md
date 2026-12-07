@@ -58,3 +58,31 @@ returns a preview and a short-lived confirmation token bound to the
 arguments, and a second call with that token performs the change. Switching
 to stateful mode later is a transport option plus session affinity behind
 load balancers.
+
+## The image is distroless and checks its own health
+
+**Decision.** The runtime image is `distroless/static:nonroot`, and the binary
+has a `-healthcheck` flag that the image uses as its `HEALTHCHECK`.
+
+**Rationale.** The server is one static binary that writes nothing: it needs
+CA certificates and a non-root user, not a shell or a package manager.
+Leaving them out shrinks the attack surface and keeps vulnerability scans
+quiet. Without a shell or `curl`, a probe has to live in the binary.
+
+**Consequences.** `docker exec … sh` is not available for debugging; use the
+logs, `get_server_info` and the health endpoints, or a debug sidecar.
+
+## Releases can start from the web interface
+
+**Decision.** A release starts either from a pushed tag or from a manual run
+of the `Release` workflow, which creates the tag itself once the image is
+verified.
+
+**Rationale.** Releasing should not require a local clone. Creating the tag
+only after verification keeps a failed release from leaving a tag behind.
+
+**Consequences.** The release job can write refs (`contents: write`). Tags
+created this way are not signed, and since they are pushed with the workflow
+token they do not start other workflows; the commit has already passed `CI`
+and `Security checks`, which is the release's entry condition. Both paths run
+the same steps, so the guarantees in [releasing](releasing.md) hold for both.

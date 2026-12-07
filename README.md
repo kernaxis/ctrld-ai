@@ -23,7 +23,27 @@ ctrld-ai is not affiliated with Control D.
 - Secrets never reach logs or error messages.
 - Single static binary and a multi-arch container image.
 
-## Build and run
+## Run with Docker
+
+Images for `linux/amd64` and `linux/arm64` are published on GHCR:
+`ghcr.io/kernaxis/ctrld-ai`. Tags: `latest` and `X.Y.Z`, `X.Y`, `X` for
+releases, `X.Y.Z-rc.N` for release candidates, `edge` for the main branch.
+While the repository is private, pulling needs
+`docker login ghcr.io` with a token that has `read:packages`.
+
+```bash
+docker run -d --name ctrld-ai -p 127.0.0.1:8080:8080 \
+  --read-only --cap-drop ALL --security-opt no-new-privileges \
+  -e MCP_AUTH_TOKEN="$(openssl rand -hex 32)" \
+  -e CONTROLD_API_TOKEN_READ="<read-only Control D API token>" \
+  ghcr.io/kernaxis/ctrld-ai:latest
+```
+
+A Compose example with file-based secrets is in
+[deploy/compose.yaml](deploy/compose.yaml); reverse proxy, TLS and upgrades
+are covered in [deployment](docs/deployment.md).
+
+## Build from source
 
 Requires Go 1.26.
 
@@ -51,8 +71,8 @@ Point your MCP client at `http://<host>:8080/mcp` with the header
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
-| `CONTROLD_API_TOKEN_READ` | — | Required. Read-only Control D API token. |
-| `MCP_AUTH_TOKEN` | — | Required. Bearer token MCP clients must send (32+ characters). |
+| `CONTROLD_API_TOKEN_READ` | — | Required. Read-only Control D API token (or `CONTROLD_API_TOKEN_READ_FILE`). |
+| `MCP_AUTH_TOKEN` | — | Required. Bearer token MCP clients must send, 32+ characters (or `MCP_AUTH_TOKEN_FILE`). |
 | `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set. |
 | `MCP_HOST` / `MCP_PORT` | `0.0.0.0` / `8080` | Listen address. |
 | `MCP_TRUSTED_PROXIES` | — | Reverse proxies whose `X-Forwarded-For` is believed in logs. |
@@ -65,9 +85,11 @@ The complete reference, with validation rules, is in
 
 - [Tools](docs/tools.md)
 - [Configuration](docs/configuration.md)
+- [Deployment](docs/deployment.md)
 - [Security](docs/security.md)
 - [Decisions](docs/decisions.md)
 - [Development](docs/development.md)
+- [Releasing](docs/releasing.md)
 - [Roadmap](docs/roadmap.md)
 - [Control D API notes](docs/controld-api/README.md): documented and observed behavior of the Control D APIs.
 

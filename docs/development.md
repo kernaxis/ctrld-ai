@@ -17,6 +17,7 @@
 | `make lint` | Run golangci-lint with `.golangci.yml`. |
 | `make vuln` | Scan reachable dependencies for known vulnerabilities. |
 | `make check` | Formatting, vet, lint, tests and build, as in CI. |
+| `make image` | Build the container image for the local platform as `ctrld-ai:dev`. |
 
 Live tests call the real Control D APIs with `GET` requests only and print
 no account data:
@@ -52,7 +53,16 @@ CONTROLD_API_TOKEN_READ=<read-only token> go test -tags live ./internal/controld
 - `Security checks` (`.github/workflows/security.yml`): workflow lint and
   audit, govulncheck, and the workflow script tests, selected by
   `.github/scripts/workflow_changes.py` and run in full nightly.
-- Dependabot updates Go modules and GitHub Actions on the 1st and 15th of each
-  month, after a 7-day cooldown.
+- On pull requests that change the image inputs, `CI` also builds the image
+  for both architectures, smoke-tests it (`.github/scripts/smoke_image.sh`:
+  version line, then an offline, read-only start until healthy) and scans it
+  with Trivy (`.github/scripts/scan_image.sh`). No registry credential is
+  involved.
+- `Release` (`.github/workflows/release.yml`) publishes images; see
+  [releasing](releasing.md). Its scripts in `.github/scripts/` have unit tests
+  (`python3 -m unittest discover -s .github/scripts -p 'test_*.py'`), run by
+  `Security checks` when they change and by every release before publishing.
+- Dependabot updates Go modules, GitHub Actions and the Dockerfile base
+  images on the 1st and 15th of each month, after a 7-day cooldown.
 
 Every third-party action is pinned to a full commit SHA.

@@ -1,0 +1,9 @@
+# Only go.mod, go.sum, cmd/, internal/ and LICENSE are copied into the image.
+*
+!go.mod
+!go.sum
+!cmd/
+!internal/
+!LICENSE
+internal/**/testdata/
+**/*_test.go

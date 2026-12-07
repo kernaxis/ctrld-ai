@@ -14,7 +14,7 @@ LDFLAGS := -s -w -X "$(PKG).version=$(VERSION)" -X "$(PKG).buildDate=$(BUILDTIME
 GOLANGCI_LINT ?= golangci-lint
 GOVULNCHECK ?= govulncheck
 
-.PHONY: all build test lint vuln fmt check version clean
+.PHONY: all build test lint vuln fmt check image version clean
 
 all: build
 
@@ -41,6 +41,10 @@ check:
 	$(GOLANGCI_LINT) run ./...
 	CGO_ENABLED=1 go test -race -count=1 ./...
 	$(MAKE) build
+
+# Local image for the current platform; releases are built by CI.
+image:
+	docker buildx build --load --build-arg VERSION=$(VERSION) --build-arg BUILD_DATE=$(BUILDTIME) -t $(APP_NAME):dev .
 
 version:
 	@echo $(VERSION)

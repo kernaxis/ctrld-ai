@@ -6,9 +6,12 @@ package config
 import (
 	"errors"
 	"fmt"
+	"io"
+	"io/fs"
 	"log/slog"
 	"net"
 	"net/netip"
+	"os"
 	"path"
 	"regexp"
 	"slices"
@@ -125,6 +128,8 @@ const (
 	envLogLevel           = "LOG_LEVEL"
 	envLogFormat          = "LOG_FORMAT"
 	envLegacyEnableWrite  = "CONTROLD_ENABLE_WRITE"
+	fileSuffix            = "_FILE"
+	maxSecretFileSize     = 4096
 	controldEnvPrefix     = "CONTROLD_"
 	defaultHost           = "0.0.0.0"
 	defaultPort           = 8080
@@ -136,6 +141,7 @@ const (
 var knownControlDVars = []string{
 	envReadToken, envWriteToken, envDisableWrite, envEnableDestructive,
 	envDisableAnalytics, envAnalyticsHost, envDisableDoHVerdict,
+	envReadToken + fileSuffix, envWriteToken + fileSuffix,
 }
 
 var (
@@ -165,9 +171,9 @@ func Load(environ []string) (*Config, []string, error) {
 	switch cfg.AuthMode {
 	case AuthModeToken:
 		switch {
-		case !cfg.AuthToken.IsSet():
-			l.fail("%s is required when %s=%s", envAuthToken, envAuthMode, AuthModeToken)
-		case len(cfg.AuthToken.Reveal()) < MinAuthTokenLength:
+		case l.missing(envAuthToken, cfg.AuthToken):
+			l.fail("%s is required when %s=%s (or set %s%s)", envAuthToken, envAuthMode, AuthModeToken, envAuthToken, fileSuffix)
+		case cfg.AuthToken.IsSet() && len(cfg.AuthToken.Reveal()) < MinAuthTokenLength:
 			l.fail("%s must be at least %d characters long", envAuthToken, MinAuthTokenLength)
 		}
 	case AuthModeNone:
@@ -181,8 +187,8 @@ func Load(environ []string) (*Config, []string, error) {
 	}
 
 	cfg.ReadToken = l.secret(envReadToken)
-	if !cfg.ReadToken.IsSet() {
-		l.fail("%s is required", envReadToken)
+	if l.missing(envReadToken, cfg.ReadToken) {
+		l.fail("%s is required (or set %s%s)", envReadToken, envReadToken, fileSuffix)
 	}
 	cfg.WriteToken = l.secret(envWriteToken)
 	disableWrite := l.boolean(envDisableWrite)
@@ -246,6 +252,14 @@ type loader struct {
 	env      map[string]string
 	errs     []error
 	warnings []string
+	// badSecrets records secrets whose source was set but unusable, so a
+	// missing-secret error does not repeat the problem.
+	badSecrets map[string]bool
+}
+
+// missing reports whether a secret is unset, as opposed to set but invalid.
+func (l *loader) missing(name string, s Secret) bool {
+	return !s.IsSet() && !l.badSecrets[name]
 }
 
 func (l *loader) fail(format string, args ...any) {
@@ -263,15 +277,74 @@ func (l *loader) str(name, def string) string {
 	return def
 }
 
-// secret reads a credential verbatim. Whitespace is rejected rather than
-// trimmed: a token with embedded spaces or a trailing newline is almost
-// always a copy-paste mistake, and silently fixing it hides the mistake.
+// secret reads a credential from name, or from the file named by name_FILE
+// (Docker and Kubernetes secrets), never both. A value is taken verbatim and
+// whitespace is rejected rather than trimmed: a token with embedded spaces or
+// a trailing newline is almost always a copy-paste mistake, and silently
+// fixing it hides the mistake. The one exception is the single line ending
+// that editors and `echo` append to a file.
 func (l *loader) secret(name string) Secret {
-	v := l.env[name]
+	fileVar := name + fileSuffix
+	file := strings.TrimSpace(l.env[fileVar])
+	v, direct := l.env[name]
+	if file != "" {
+		if direct && v != "" {
+			l.fail("%s and %s are mutually exclusive", name, fileVar)
+			l.markBad(name)
+			return Secret{}
+		}
+		var ok bool
+		if v, ok = l.readSecretFile(fileVar, file); !ok {
+			l.markBad(name)
+			return Secret{}
+		}
+		name = fileVar
+	}
 	if strings.ContainsFunc(v, isSpace) {
 		l.fail("%s must not contain whitespace", name)
 	}
 	return NewSecret(v)
+}
+
+func (l *loader) markBad(name string) {
+	if l.badSecrets == nil {
+		l.badSecrets = map[string]bool{}
+	}
+	l.badSecrets[name] = true
+}
+
+// fileError drops the path that *fs.PathError repeats.
+func fileError(err error) error {
+	if pe, ok := errors.AsType[*fs.PathError](err); ok {
+		return pe.Err
+	}
+	return err
+}
+
+// readSecretFile reads a secret file. Errors name the variable and the path,
+// never the content.
+func (l *loader) readSecretFile(name, path string) (string, bool) {
+	f, err := os.Open(path) //nolint:gosec // G304: the operator chooses the path.
+	if err != nil {
+		l.fail("%s: cannot read %q: %v", name, path, fileError(err))
+		return "", false
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxSecretFileSize+1))
+	switch {
+	case err != nil:
+		l.fail("%s: cannot read %q: %v", name, path, fileError(err))
+		return "", false
+	case len(data) > maxSecretFileSize:
+		l.fail("%s: %q is larger than %d bytes", name, path, maxSecretFileSize)
+		return "", false
+	}
+	v := strings.TrimSuffix(strings.TrimSuffix(string(data), "\n"), "\r")
+	if v == "" {
+		l.fail("%s: %q is empty", name, path)
+		return "", false
+	}
+	return v, true
 }
 
 func isSpace(r rune) bool {

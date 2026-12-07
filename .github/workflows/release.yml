@@ -1,0 +1,330 @@
+name: Release
+
+# One pipeline for every published image:
+# - push to main: edge and sha-<commit>, never latest;
+# - push of a tag vX.Y.Z (or vX.Y.Z-rc.N): that version, plus X.Y, X and latest
+#   for a stable version, and a GitHub Release;
+# - manual run from main: an edge rebuild, a release (creating the tag after
+#   the image is verified), or alias reconciliation without a build.
+# See docs/releasing.md.
+on:
+  push:
+    branches: [main]
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: edge rebuild, versioned release, or alias reconciliation without a build
+        type: choice
+        options: [edge, release, reconcile]
+        default: edge
+      release_tag:
+        description: Version to release (v1.2.0 or v1.3.0-rc.1); a missing tag is created on the validated main commit
+        type: string
+        required: false
+  # Reconcile aliases if GitHub replaces a pending promotion run.
+  schedule:
+    - cron: '41 4 * * *'
+
+permissions: {}
+
+jobs:
+  build:
+    if: github.event_name != 'schedule' && (github.event_name != 'workflow_dispatch' || (github.ref == 'refs/heads/main' && inputs.channel != 'reconcile'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+      checks: read
+      packages: write
+    # Replace superseded main builds; keep version builds isolated and uninterrupted.
+    concurrency:
+      group: release-build-${{ (startsWith(github.ref, 'refs/tags/') || inputs.channel == 'release') && (startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag) || 'edge-main' }}
+      cancel-in-progress: ${{ github.ref == 'refs/heads/main' && inputs.channel != 'release' }}
+    outputs:
+      channel: ${{ steps.identity.outputs.channel }}
+      source_sha: ${{ env.SOURCE_SHA }}
+      release_tag: ${{ env.RELEASE_TAG }}
+      create_tag: ${{ env.CREATE_RELEASE_TAG }}
+      prerelease: ${{ steps.metadata.outputs.prerelease }}
+      version: ${{ steps.metadata.outputs.version }}
+      build_date: ${{ steps.metadata.outputs.build_date }}
+      candidate_digest: ${{ steps.candidate.outputs.digest }}
+    env:
+      CHANNEL: ${{ startsWith(github.ref, 'refs/tags/') && 'release' || inputs.channel || 'edge' }}
+      RELEASE_TAG: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || inputs.release_tag }}
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      DOCKERHUB_REPOSITORY_NAME: ${{ secrets.DOCKERHUB_REPOSITORY_NAME }}
+    steps:
+      # Publication logic always comes from main, so an old tag is rebuilt
+      # with current, tested scripts; the image itself is built from the
+      # pinned source revision below.
+      - name: Checkout trusted publication scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+
+      - name: Preserve publication scripts
+        run: cp -R .github/scripts "$RUNNER_TEMP/image-scripts"
+
+      - name: Resolve source revision
+        run: python3 "$RUNNER_TEMP/image-scripts/release_source.py" resolve
+
+      - name: Checkout source revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ env.SOURCE_SHA }}
+          fetch-depth: 0
+
+      - name: Require CI and security checks for source revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 "$RUNNER_TEMP/image-scripts/wait_for_checks.py"
+
+      - name: Prepare version tag locally for a new release
+        if: env.CREATE_RELEASE_TAG == 'true'
+        # Keep the version metadata checks; the remote tag is created only
+        # after the image is verified.
+        run: git tag "$RELEASE_TAG" "$SOURCE_SHA"
+
+      - name: Set version and image names
+        id: identity
+        run: |
+          bash "$RUNNER_TEMP/image-scripts/image-version.sh"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          echo "GHCR_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          repository_name=${GITHUB_REPOSITORY#*/}
+          if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            echo "DOCKERHUB_IMAGE=${DOCKERHUB_REPOSITORY_NAME:-${DOCKERHUB_USERNAME}/${repository_name,,}}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Export build version metadata
+        id: metadata
+        run: |
+          {
+            echo "version=$VERSION"
+            echo "build_date=$BUILD_DATE"
+            echo "prerelease=$PRERELEASE"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate publication scripts
+        run: python3 -m unittest discover -s "$RUNNER_TEMP/image-scripts" -p 'test_*.py'
+
+      # Only needed to run the arm64 image in the smoke test; the build
+      # cross-compiles natively.
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ env.GHCR_IMAGE }}
+          flavor: latest=false
+          tags: type=raw,value=build
+          labels: |
+            org.opencontainers.image.title=ctrld-ai
+            org.opencontainers.image.description=Independent MCP server for Control D
+            org.opencontainers.image.url=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ env.REVISION }}
+            org.opencontainers.image.version=${{ env.VERSION }}
+            org.opencontainers.image.created=${{ env.BUILD_DATE }}
+            org.opencontainers.image.licenses=Apache-2.0
+            org.opencontainers.image.vendor=${{ github.repository_owner }}
+
+      # Pushed by digest only: no tag exists until the candidate is verified.
+      - name: Build and push candidate only
+        id: candidate
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: Dockerfile
+          build-args: |
+            VERSION=${{ env.VERSION }}
+            BUILD_DATE=${{ env.BUILD_DATE }}
+          platforms: linux/amd64,linux/arm64
+          outputs: type=image,name=${{ env.GHCR_IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          labels: ${{ steps.meta.outputs.labels }}
+          # Unsigned SBOM and SLSA provenance attestations, stored with the
+          # image; see docs/security.md for what they do and do not prove.
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=docker-${{ env.CHANNEL }}
+          cache-to: type=gha,mode=max,scope=docker-${{ env.CHANNEL }}
+
+      - name: Smoke-test and scan the candidate on both platforms
+        env:
+          CANDIDATE_DIGEST: ${{ steps.candidate.outputs.digest }}
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy
+        run: |
+          python3 "$RUNNER_TEMP/image-scripts/publish_image.py" candidate-platforms > "$RUNNER_TEMP/platform-digests"
+          while read -r platform digest; do
+            bash "$RUNNER_TEMP/image-scripts/smoke_image.sh" "$GHCR_IMAGE@$digest" "$platform" "ctrld-ai $VERSION (built $BUILD_DATE)"
+            bash "$RUNNER_TEMP/image-scripts/scan_image.sh" "$GHCR_IMAGE@$digest"
+          done < "$RUNNER_TEMP/platform-digests"
+
+      - name: Login to Docker Hub
+        if: env.DOCKERHUB_IMAGE != '' && env.CHANNEL == 'edge'
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
+      - name: Publish immutable edge image from candidate digest
+        if: env.CHANNEL == 'edge'
+        env:
+          CANDIDATE_DIGEST: ${{ steps.candidate.outputs.digest }}
+        run: python3 "$RUNNER_TEMP/image-scripts/publish_image.py" immutable
+
+  release:
+    if: needs.build.outputs.channel == 'release'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+      packages: write
+    concurrency:
+      group: release-publication-${{ needs.build.outputs.release_tag }}
+      cancel-in-progress: false
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ needs.build.outputs.source_sha }}
+      CREATE_RELEASE_TAG: ${{ needs.build.outputs.create_tag }}
+      RELEASE_TAG: ${{ needs.build.outputs.release_tag }}
+      PRERELEASE: ${{ needs.build.outputs.prerelease }}
+      CHANNEL: release
+      VERSION: ${{ needs.build.outputs.version }}
+      REVISION: ${{ needs.build.outputs.source_sha }}
+      BUILD_DATE: ${{ needs.build.outputs.build_date }}
+      CANDIDATE_DIGEST: ${{ needs.build.outputs.candidate_digest }}
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      DOCKERHUB_REPOSITORY_NAME: ${{ secrets.DOCKERHUB_REPOSITORY_NAME }}
+    steps:
+      - name: Checkout trusted publication scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+
+      - name: Create or verify the validated release tag
+        run: python3 .github/scripts/release_source.py ensure-tag
+
+      - name: Set image names
+        run: |
+          echo "GHCR_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          repository_name=${GITHUB_REPOSITORY#*/}
+          if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            echo "DOCKERHUB_IMAGE=${DOCKERHUB_REPOSITORY_NAME:-${DOCKERHUB_USERNAME}/${repository_name,,}}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Docker Hub
+        if: env.DOCKERHUB_IMAGE != ''
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
+      - name: Publish immutable release image from verified candidate digest
+        run: python3 .github/scripts/publish_image.py immutable
+
+      # The GitHub Release is an output of the image publication, never a
+      # trigger: it is created last and only once.
+      - name: Create GitHub Release idempotently
+        run: |
+          flags=(--verify-tag --generate-notes --target "$SOURCE_SHA" --title "ctrld-ai $RELEASE_TAG")
+          if [[ "$PRERELEASE" == true ]]; then
+            flags+=(--prerelease --latest=false)
+          fi
+          if gh release view "$RELEASE_TAG" --json id >/dev/null 2>&1; then
+            echo "GitHub Release $RELEASE_TAG already exists."
+          elif ! gh release create "$RELEASE_TAG" "${flags[@]}"; then
+            gh release view "$RELEASE_TAG" --json id >/dev/null
+          fi
+
+  promote:
+    if: always() && ((needs.build.result == 'success' && (needs.build.outputs.channel == 'edge' || needs.release.result == 'success')) || github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.channel == 'reconcile' && github.ref == 'refs/heads/main'))
+    needs: [build, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    # Promotion reconciles every immutable image, so execution order is irrelevant.
+    concurrency:
+      group: release-alias-promotion
+      cancel-in-progress: false
+    env:
+      DOCKERHUB_USERNAME: ${{ secrets.DOCKERHUB_USERNAME }}
+      DOCKERHUB_TOKEN: ${{ secrets.DOCKERHUB_TOKEN }}
+      DOCKERHUB_REPOSITORY_NAME: ${{ secrets.DOCKERHUB_REPOSITORY_NAME }}
+    steps:
+      - name: Checkout trusted publication scripts and release tags
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: main
+          fetch-depth: 0
+
+      - name: Set image names
+        run: |
+          echo "GHCR_IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_ENV"
+          echo "REPO_OWNER=${GITHUB_REPOSITORY_OWNER,,}" >> "$GITHUB_ENV"
+          repository_name=${GITHUB_REPOSITORY#*/}
+          echo "REPO_NAME=${repository_name,,}" >> "$GITHUB_ENV"
+          if [[ -n "$DOCKERHUB_USERNAME" && -n "$DOCKERHUB_TOKEN" ]]; then
+            echo "DOCKERHUB_IMAGE=${DOCKERHUB_REPOSITORY_NAME:-${DOCKERHUB_USERNAME}/${repository_name,,}}" >> "$GITHUB_ENV"
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Login to Docker Hub
+        if: env.DOCKERHUB_IMAGE != ''
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          username: ${{ env.DOCKERHUB_USERNAME }}
+          password: ${{ env.DOCKERHUB_TOKEN }}
+
+      - name: Reconcile moving aliases by digest
+        run: python3 .github/scripts/publish_image.py promote
+
+      - name: Retain the latest 20 edge builds
+        if: needs.build.outputs.channel == 'edge'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/prune-edge-images.py

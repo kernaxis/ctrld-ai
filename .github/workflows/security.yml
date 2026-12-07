@@ -72,6 +72,43 @@ jobs:
         uses: kernaxis/ci-actions/govulncheck@4c73aaf504f009b51ae37c1b46e948b448e957eb # v0.1.0
         with:
           report: ${{ github.ref == 'refs/heads/main' }}
+  # New CVEs appear without commits: rescan the published moving tags daily.
+  # A failure here means a rebuild (Dependabot base-image or module update,
+  # then a release) is due; it does not block anything.
+  published-images:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Scan latest and edge on both platforms
+        env:
+          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          status=0
+          for tag in latest edge; do
+            if ! docker buildx imagetools inspect "$image:$tag" >/dev/null 2>&1; then
+              echo "$image:$tag is not published yet; skipping."
+              continue
+            fi
+            for platform in linux/amd64 linux/arm64; do
+              docker pull --quiet --platform "$platform" "$image:$tag"
+              bash .github/scripts/scan_image.sh "$image:$tag" || status=1
+            done
+          done
+          exit "$status"
   finding-issues:
     if: always() && github.ref == 'refs/heads/main'
     needs: [workflows, go-vulnerabilities]

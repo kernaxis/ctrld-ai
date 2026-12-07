@@ -19,13 +19,21 @@ def changed_paths():
 
 
 def classify(paths):
-    # An "image" key joins when the Docker image lands (roadmap P6).
     return {
+        # Everything the Dockerfile copies, the Compose example, and the image itself.
+        "image": any(
+            (path.endswith(".go") and not path.endswith("_test.go"))
+            or path in {"Dockerfile", ".dockerignore", "go.mod", "go.sum", "LICENSE"}
+            or path.startswith("deploy/")
+            for path in paths
+        ),
         "go": any(path.endswith(".go") or path in {"go.mod", "go.sum"} for path in paths),
         "workflows": any(path.startswith(".github/workflows/") for path in paths),
-        "release_contract": any(path.startswith(".github/scripts/") for path in paths),
+        "release_contract": any(
+            path.startswith(".github/scripts/") or path == ".github/workflows/release.yml"
+            for path in paths
+        ),
     }
-
 
 if __name__ == "__main__":
     with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as output:

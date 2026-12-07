@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Multi-architecture container image (`linux/amd64`, `linux/arm64`) on
+  distroless, non-root, read-only-compatible, with SBOM and provenance,
+  published on GHCR (and Docker Hub when configured).
+- `ctrld-ai -healthcheck`, used as the image `HEALTHCHECK`.
+- `MCP_AUTH_TOKEN_FILE`, `CONTROLD_API_TOKEN_READ_FILE` and
+  `CONTROLD_API_TOKEN_WRITE_FILE` read secrets from files.
+- Docker Compose example in `deploy/compose.yaml`.
 - Diagnostics: `explain_domain_policy` (combines the live verdict, the query
   log and a configuration walk, and reports disagreements), `audit_profile`
   and `compare_profiles`.

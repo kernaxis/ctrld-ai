@@ -2,6 +2,8 @@ package config
 
 import (
 	"log/slog"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -306,6 +308,83 @@ func TestLoadTrustedProxies(t *testing.T) {
 	for _, bad := range []string{"10.0.0.0/33", "proxy.local", "10.0.0.1:80", "fe80::1%eth0", "::ffff:10.0.0.0/104"} {
 		if _, _, err := load(t, map[string]string{"MCP_TRUSTED_PROXIES": bad}); err == nil {
 			t.Errorf("MCP_TRUSTED_PROXIES=%q accepted", bad)
+		}
+	}
+}
+
+func writeSecretFile(t *testing.T, content string) string {
+	t.Helper()
+	path := filepath.Join(t.TempDir(), "secret")
+	if err := os.WriteFile(path, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return path
+}
+
+func TestLoadSecretsFromFiles(t *testing.T) {
+	cfg, _, err := load(t, map[string]string{
+		"MCP_AUTH_TOKEN":                "<unset>",
+		"MCP_AUTH_TOKEN_FILE":           writeSecretFile(t, testAuthToken+"\n"),
+		"CONTROLD_API_TOKEN_READ":       "<unset>",
+		"CONTROLD_API_TOKEN_READ_FILE":  writeSecretFile(t, testReadToken+"\r\n"),
+		"CONTROLD_API_TOKEN_WRITE_FILE": writeSecretFile(t, testWriteToken),
+	})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if cfg.AuthToken.Reveal() != testAuthToken || cfg.ReadToken.Reveal() != testReadToken || cfg.WriteToken.Reveal() != testWriteToken {
+		t.Error("secrets read from files differ from the file contents")
+	}
+	if !cfg.WriteEnabled {
+		t.Error("a write token read from a file must enable writes")
+	}
+}
+
+func TestLoadSecretFileErrors(t *testing.T) {
+	const secret = "file-secret-value-0123456789abcdefgh"
+	tests := []struct {
+		name      string
+		overrides map[string]string
+		want      string
+	}{
+		{"both forms", map[string]string{"CONTROLD_API_TOKEN_READ_FILE": writeSecretFile(t, secret)},
+			"CONTROLD_API_TOKEN_READ and CONTROLD_API_TOKEN_READ_FILE are mutually exclusive"},
+		{"missing file", map[string]string{"CONTROLD_API_TOKEN_READ": "<unset>", "CONTROLD_API_TOKEN_READ_FILE": filepath.Join(t.TempDir(), "absent")},
+			"CONTROLD_API_TOKEN_READ_FILE: cannot read"},
+		{"empty file", map[string]string{"CONTROLD_API_TOKEN_READ": "<unset>", "CONTROLD_API_TOKEN_READ_FILE": writeSecretFile(t, "\n")},
+			"is empty"},
+		{"oversized file", map[string]string{"CONTROLD_API_TOKEN_READ": "<unset>", "CONTROLD_API_TOKEN_READ_FILE": writeSecretFile(t, strings.Repeat("a", maxSecretFileSize+1))},
+			"is larger than"},
+		{"inner whitespace", map[string]string{"MCP_AUTH_TOKEN": "<unset>", "MCP_AUTH_TOKEN_FILE": writeSecretFile(t, secret+"\n\n")},
+			"MCP_AUTH_TOKEN_FILE must not contain whitespace"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			_, _, err := load(t, tt.overrides)
+			if err == nil || !strings.Contains(err.Error(), tt.want) {
+				t.Fatalf("error = %v, want it to contain %q", err, tt.want)
+			}
+			if strings.Contains(err.Error(), "is required") {
+				t.Errorf("an unusable secret source is reported twice: %v", err)
+			}
+			if strings.Contains(err.Error(), secret) {
+				t.Errorf("error leaks the file content: %v", err)
+			}
+		})
+	}
+}
+
+func TestLoadSecretFileVariablesAreKnown(t *testing.T) {
+	_, warnings, err := load(t, map[string]string{
+		"CONTROLD_API_TOKEN_READ":      "<unset>",
+		"CONTROLD_API_TOKEN_READ_FILE": writeSecretFile(t, testReadToken),
+	})
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	for _, w := range warnings {
+		if strings.Contains(w, "unknown variable") {
+			t.Errorf("unexpected warning: %s", w)
 		}
 	}
 }

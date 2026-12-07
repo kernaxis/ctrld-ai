@@ -16,6 +16,22 @@ Secret values never appear in errors, warnings or logs.
 - Unknown `CONTROLD_*` variables are ignored with a warning, which catches
   typos such as `CONTROLD_API_TOKEN_WRTIE`.
 
+## Secrets from files
+
+Each secret can instead be read from a file, for Docker or Compose secrets
+and Kubernetes secret volumes: `MCP_AUTH_TOKEN_FILE`,
+`CONTROLD_API_TOKEN_READ_FILE` and `CONTROLD_API_TOKEN_WRITE_FILE` name the
+file. A secret in a file stays out of the process environment and out of
+`docker inspect`.
+
+- Setting both `NAME` and `NAME_FILE` is an error.
+- One trailing line ending (`\n` or `\r\n`) is removed; any other whitespace
+  is rejected, as for the variable.
+- The file must be readable by the server's user (uid `65532` in the image),
+  non-empty and at most 4 KiB. Errors name the variable and the path, never
+  the content.
+- The file is read once at startup: restart the server after rotating it.
+
 ## HTTP server
 
 | Variable | Default | Description |
@@ -37,7 +53,7 @@ only, and never require authentication. See [Health endpoints](#health-endpoints
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `MCP_AUTH_MODE` | `token` | `token` requires a static bearer token from MCP clients. `none` disables inbound authentication. |
-| `MCP_AUTH_TOKEN` | — | Required with `token` mode. At least 32 characters, no whitespace, and different from both Control D tokens. |
+| `MCP_AUTH_TOKEN` | — | Required with `token` mode. At least 32 characters, no whitespace, and different from both Control D tokens. Or `MCP_AUTH_TOKEN_FILE`. |
 
 Clients send `Authorization: Bearer <token>`. Rejections answer `401` with a
 `WWW-Authenticate: Bearer realm="ctrld-ai"` challenge. See
@@ -57,8 +73,8 @@ openssl rand -hex 32
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `CONTROLD_API_TOKEN_READ` | — | **Required.** Control D API token with read-only access, used for every read. |
-| `CONTROLD_API_TOKEN_WRITE` | — | Control D API token with write access. Setting it enables write tools. |
+| `CONTROLD_API_TOKEN_READ` | — | **Required.** Control D API token with read-only access, used for every read. Or `CONTROLD_API_TOKEN_READ_FILE`. |
+| `CONTROLD_API_TOKEN_WRITE` | — | Control D API token with write access. Setting it enables write tools. Or `CONTROLD_API_TOKEN_WRITE_FILE`. |
 | `CONTROLD_DISABLE_WRITE` | `false` | Ignore `CONTROLD_API_TOKEN_WRITE` and stay read-only, without removing the token from the deployment. |
 | `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Additionally allow destructive operations (deletions, bulk changes). Requires writes to be enabled. |
 
@@ -172,6 +188,12 @@ logged address spoofable. The `Forwarded` header (RFC 7239) is not read.
 |------|----------|
 | `/healthz` | `200 {"status":"ok"}` while the process is serving. |
 | `/readyz` | `200 {"status":"ready"}` while serving, `503 {"status":"shutting_down"}` once shutdown has started. |
+
+`ctrld-ai -healthcheck` requests `/readyz` on the local listener and exits `0`
+when it answers `200`, `1` otherwise. It reads only `MCP_HOST` and
+`MCP_PORT` (a wildcard host means loopback), needs no token, and ignores
+proxy variables. The container image uses it as its `HEALTHCHECK`, since the
+image has no shell or HTTP client.
 
 On `SIGINT` or `SIGTERM`, the server stops accepting connections and gives
 in-flight requests up to 15 seconds before closing them.

@@ -15,7 +15,7 @@ Status legend: `planned` · `in progress` · `done`.
 | P3 | Management, Analytics and DoH verdict clients, read/write separation | done |
 | P4 | Read-only MCP tools | done |
 | P5 | DNS analytics and diagnostic tools | done |
-| P6 | Packaging, release automation, documentation | planned |
+| P6 | Packaging, release automation, documentation | done |
 | P7 | Write and administration tools | planned |
 | P8 | Additional transports and authentication mechanisms | planned |
 
@@ -146,6 +146,16 @@ Multi-stage, multi-architecture (amd64, arm64) image on a minimal non-root
 runtime compatible with a read-only filesystem, Docker Compose example, GHCR
 publishing on semver tags, README with independence notice, security and
 configuration documentation.
+
+Outcome: distroless image for amd64 and arm64 with a built-in
+`-healthcheck`, secrets from files (`*_FILE`), Compose example, and a release
+pipeline that builds a candidate once, smoke-tests and scans it, then
+publishes it by digest: `edge` from main, versions and their aliases from
+tags or a manual run, GitHub Releases, SBOM and unsigned provenance, optional
+Docker Hub mirror. See [deployment](deployment.md) and
+[releasing](releasing.md). Not done: signatures (after the repository goes
+public), standalone binaries (with stdio in P8), Prometheus metrics (on
+demand).
 
 ## P7 — Write and administration tools
 

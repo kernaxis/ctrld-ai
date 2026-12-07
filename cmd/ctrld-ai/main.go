@@ -42,8 +42,9 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 	fs := flag.NewFlagSet("ctrld-ai", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	showVersion := fs.Bool("version", false, "print the version and exit")
+	probe := fs.Bool("healthcheck", false, "probe the readiness endpoint of a running server and exit 0 when it is ready")
 	fs.Usage = func() {
-		_, _ = fmt.Fprintln(stderr, "Usage: ctrld-ai [-version]\n\nConfiguration is read from environment variables; see docs/configuration.md.")
+		_, _ = fmt.Fprintln(stderr, "Usage: ctrld-ai [-version | -healthcheck]\n\nConfiguration is read from environment variables; see docs/configuration.md.")
 	}
 	if err := fs.Parse(args); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -59,6 +60,9 @@ func run(ctx context.Context, args, environ []string, stdout, stderr io.Writer) 
 	if *showVersion {
 		_, _ = fmt.Fprintf(stdout, "ctrld-ai %s (built %s)\n", version, buildDate)
 		return exitOK
+	}
+	if *probe {
+		return healthcheck(ctx, environ, stderr)
 	}
 
 	cfg, warnings, err := config.Load(environ)
