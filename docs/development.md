@@ -26,6 +26,17 @@ no account data:
 CONTROLD_API_TOKEN_READ=<read-only token> go test -tags live ./internal/controld/live/
 ```
 
+Live write tests change the real account. They need both tokens and an
+explicit opt-in, create their own profile, folder, rules and endpoint named
+`ctrld-ai-live-<random>`, never touch anything else, and delete what they
+created, even after a failure. Each step checks that the state read back
+matches the request:
+
+```bash
+CTRLD_AI_LIVE_WRITE=1 CONTROLD_API_TOKEN_READ=<read token> CONTROLD_API_TOKEN_WRITE=<write token> \
+  go test -tags live_write -count=1 -v ./internal/controld/live/
+```
+
 ## Layout
 
 | Path | Contents |
@@ -42,7 +53,7 @@ CONTROLD_API_TOKEN_READ=<read-only token> go test -tags live ./internal/controld
 | `internal/controld/management` | Management API: `Reader` (READ token) and `Writer` (WRITE token). |
 | `internal/controld/analytics` | Analytics API client and host discovery. |
 | `internal/controld/dohverdict` | Unofficial DoH verdict client. |
-| `internal/controld/live` | Read-only tests against the real APIs (`-tags live`). |
+| `internal/controld/live` | Tests against the real APIs: read-only (`-tags live`) and writes on resources they create (`-tags live_write`). |
 | `docs/controld-api` | Observed behavior of the Control D APIs. |
 
 ## Continuous integration

@@ -9,6 +9,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Write tools, when `CONTROLD_API_TOKEN_WRITE` is set: `create_custom_rules`,
+  `update_custom_rule`, `create_rule_folder`, `update_rule_folder`,
+  `set_profile_filter`, `set_profile_service`, `set_default_rule`,
+  `set_profile_option`, `create_profile`, `update_profile`,
+  `create_endpoint` and `update_endpoint`. Each validates its references
+  first, accepts `dry_run`, and reads the result back.
+- Destructive tools, when `CONTROLD_ENABLE_DESTRUCTIVE=true` as well:
+  `delete_custom_rules`, `delete_rule_folder`, `delete_profile` and
+  `delete_endpoint`, each confirmed with a preview and a short-lived
+  confirmation token.
+
 - Multi-architecture container image (`linux/amd64`, `linux/arm64`) on
   distroless, non-root, read-only-compatible, with SBOM and provenance,
   published on GHCR (and Docker Hub when configured).

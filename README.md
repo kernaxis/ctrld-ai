@@ -10,7 +10,9 @@ ctrld-ai is not affiliated with Control D.
 > **Status: early development.** Read-only tools cover the account, profiles,
 > filters, services, custom rules, endpoints, the service catalog, DNS
 > analytics, and policy diagnostics ("why is this domain blocked?"). Write
-> tools come next. See the [roadmap](docs/roadmap.md).
+> tools (rules, folders, filters, services, default rule, options, profiles,
+> endpoints) and two-step deletions are implemented but not yet verified
+> against the live API. See the [roadmap](docs/roadmap.md).
 
 ## Design goals
 
@@ -73,7 +75,8 @@ Point your MCP client at `http://<host>:8080/mcp` with the header
 |----------|---------|---------|
 | `CONTROLD_API_TOKEN_READ` | — | Required. Read-only Control D API token (or `CONTROLD_API_TOKEN_READ_FILE`). |
 | `MCP_AUTH_TOKEN` | — | Required. Bearer token MCP clients must send, 32+ characters (or `MCP_AUTH_TOKEN_FILE`). |
-| `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set. |
+| `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set (or `CONTROLD_API_TOKEN_WRITE_FILE`). |
+| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Also enables deletions, each confirmed in two steps. |
 | `MCP_HOST` / `MCP_PORT` | `0.0.0.0` / `8080` | Listen address. |
 | `MCP_TRUSTED_PROXIES` | — | Reverse proxies whose `X-Forwarded-For` is believed in logs. |
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | Logging. |

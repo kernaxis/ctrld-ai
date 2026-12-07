@@ -74,9 +74,9 @@ openssl rand -hex 32
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `CONTROLD_API_TOKEN_READ` | — | **Required.** Control D API token with read-only access, used for every read. Or `CONTROLD_API_TOKEN_READ_FILE`. |
-| `CONTROLD_API_TOKEN_WRITE` | — | Control D API token with write access. Setting it enables write tools. Or `CONTROLD_API_TOKEN_WRITE_FILE`. |
+| `CONTROLD_API_TOKEN_WRITE` | — | Control D API token with write access. Setting it enables the [write tools](tools.md#write-tools). Or `CONTROLD_API_TOKEN_WRITE_FILE`. |
 | `CONTROLD_DISABLE_WRITE` | `false` | Ignore `CONTROLD_API_TOKEN_WRITE` and stay read-only, without removing the token from the deployment. |
-| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Additionally allow destructive operations (deletions, bulk changes). Requires writes to be enabled. |
+| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Additionally enable the [destructive tools](tools.md#destructive-tools): deletion of rules, folders, profiles and endpoints, each confirmed in two steps. Requires writes to be enabled. |
 
 Rules enforced at startup:
 
@@ -100,9 +100,11 @@ That check is the only read made with the WRITE token: its HTTP client
 otherwise refuses `GET` and `HEAD`, and the READ client refuses every other
 method.
 
-Write and destructive tools arrive in a later phase; in this version both
-flags are validated and reported by the `get_server_info` tool, but no tool
-uses them yet.
+`get_server_info` reports both settings. Destructive confirmations are
+signed with a key generated at startup and valid for 5 minutes: a restart
+invalidates pending confirmations, and behind a load balancer the
+confirmation must reach the replica that issued the preview (or run a single
+replica). See [security](security.md#writes-and-confirmation).
 
 ## Analytics and DNS verdicts
 
