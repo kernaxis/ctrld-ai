@@ -254,7 +254,7 @@ func sameDefault(a, b DefaultRuleState) bool {
 }
 
 func (s *Service) readDefault(ctx context.Context, p management.Profile) (DefaultRuleState, error) {
-	def, err := s.m.DefaultRule(ctx, p.PK)
+	def, err := s.defaultRule(ctx, p)
 	if err != nil {
 		return DefaultRuleState{}, err
 	}
@@ -300,7 +300,12 @@ func (s *Service) SetDefaultRule(ctx context.Context, r SetDefaultRuleRequest) (
 	if err != nil {
 		return res, err
 	}
-	after, rerr := s.readDefault(ctx, p)
+	// The profile is read again: its summary is part of the default rule.
+	var after DefaultRuleState
+	fresh, rerr := s.resolveProfile(ctx, p.PK)
+	if rerr == nil {
+		after, rerr = s.readDefault(ctx, fresh)
+	}
 	settle(&res, expected, &after, rerr, sameDefault)
 	return res, nil
 }

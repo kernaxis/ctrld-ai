@@ -322,7 +322,7 @@ func (s *Service) policy(ctx context.Context, p management.Profile) (diagnostics
 			}
 		}
 	}
-	def, err := s.m.DefaultRule(ctx, p.PK)
+	def, err := s.defaultRule(ctx, p)
 	if err != nil {
 		return pol, err
 	}
@@ -515,7 +515,7 @@ func describe(a management.Action) string {
 
 func (s *Service) snapshot(ctx context.Context, p management.Profile) (snapshot, error) {
 	snap := snapshot{def: map[string]string{}, filters: map[string]string{}, services: map[string]string{}, rules: map[string]string{}, options: map[string]string{}}
-	def, err := s.m.DefaultRule(ctx, p.PK)
+	def, err := s.defaultRule(ctx, p)
 	if err != nil {
 		return snap, err
 	}
