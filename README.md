@@ -10,7 +10,9 @@ ctrld-ai is not affiliated with Control D.
 > **Status: early development.** Read-only tools cover the account, profiles,
 > filters, services, custom rules, endpoints, the service catalog, DNS
 > analytics, and policy diagnostics ("why is this domain blocked?"). Write
-> tools come next. See the [roadmap](docs/roadmap.md).
+> tools (rules, folders, filters, services, default rule, options, profiles,
+> endpoints) and two-step deletions are implemented but not yet verified
+> against the live API. See the [roadmap](docs/roadmap.md).
 
 ## Design goals
 
@@ -39,9 +41,36 @@ docker run -d --name ctrld-ai -p 127.0.0.1:8080:8080 \
   ghcr.io/kernaxis/ctrld-ai:latest
 ```
 
-A Compose example with file-based secrets is in
-[deploy/compose.yaml](deploy/compose.yaml); reverse proxy, TLS and upgrades
-are covered in [deployment](docs/deployment.md).
+### Docker Compose
+
+Minimal `compose.yaml`, with the tokens in a `.env` file next to it
+(`MCP_AUTH_TOKEN=...` and `CONTROLD_API_TOKEN_READ=...`, one per line):
+
+```yaml
+services:
+  ctrld-ai:
+    image: ghcr.io/kernaxis/ctrld-ai:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?set MCP_AUTH_TOKEN in .env}
+      CONTROLD_API_TOKEN_READ: ${CONTROLD_API_TOKEN_READ:?set CONTROLD_API_TOKEN_READ in .env}
+      # Enables the write tools:
+      # CONTROLD_API_TOKEN_WRITE: ${CONTROLD_API_TOKEN_WRITE}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+```
+
+```bash
+docker compose up -d
+```
+
+Tokens passed as environment variables are visible to anyone who can run
+`docker inspect`. [deploy/compose.yaml](deploy/compose.yaml) reads them from
+secret files instead and adds resource limits; reverse proxy, TLS and
+upgrades are covered in [deployment](docs/deployment.md).
 
 ## Build from source
 
@@ -73,7 +102,8 @@ Point your MCP client at `http://<host>:8080/mcp` with the header
 |----------|---------|---------|
 | `CONTROLD_API_TOKEN_READ` | — | Required. Read-only Control D API token (or `CONTROLD_API_TOKEN_READ_FILE`). |
 | `MCP_AUTH_TOKEN` | — | Required. Bearer token MCP clients must send, 32+ characters (or `MCP_AUTH_TOKEN_FILE`). |
-| `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set. |
+| `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set (or `CONTROLD_API_TOKEN_WRITE_FILE`). |
+| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Also enables deletions, each confirmed in two steps. |
 | `MCP_HOST` / `MCP_PORT` | `0.0.0.0` / `8080` | Listen address. |
 | `MCP_TRUSTED_PROXIES` | — | Reverse proxies whose `X-Forwarded-For` is believed in logs. |
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | Logging. |

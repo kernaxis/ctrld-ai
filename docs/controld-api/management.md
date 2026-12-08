@@ -92,6 +92,14 @@ Documented bounds include up to 10,000 custom rules per account and the latest
   action; restating `do` on a redirect rule is rejected with `400 40003`.
 - Community clients refuse HTTP redirects: following one could replay a write
   body or `X-Force-Org-Id` to another host. ctrld-ai should do the same.
+- `reported` (controld-manager-ha): `PUT /devices/{id}` takes `profile_id` and
+  `profile_id2`, not the `profile` and `profile2` keys of reads, and answers
+  `200` for keys it does not act on. `profile_id2=-1` removes the second
+  profile; the primary one cannot be removed. ctrld-ai reads every write back
+  for this reason.
+- `reported` (controld-manager-ha): filter updates send `status`, `do` and
+  `lvl`; option updates send `status` and `value`, where `status: 0` returns
+  the option to its default.
 
 ## Matching order
 

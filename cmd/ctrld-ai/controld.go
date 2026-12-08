@@ -23,14 +23,15 @@ const startupCheckTimeout = 10 * time.Second
 // set it; production leaves it nil. The upstream base URLs stay fixed.
 var upstreamTransport http.RoundTripper
 
-// controlD holds the upstream clients. Writer, Analytics and DoH are nil when
-// the matching feature is disabled. The Writer has no tool before the write
-// phase; it is built so that a WRITE token is verified at startup.
+// controlD holds the upstream clients. Writer, Destructive, Analytics and
+// DoH are nil when the matching feature is disabled.
 type controlD struct {
-	Reader    *management.Reader
-	Writer    *management.Writer
-	Analytics *analytics.Client
-	DoH       *dohverdict.Client
+	Reader      *management.Reader
+	Writer      *management.Writer
+	Destructive *management.Destructive
+	Analytics   *analytics.Client
+	DoH         *dohverdict.Client
+	logger      *slog.Logger
 }
 
 // errRejectedToken marks a Control D token the API refused at startup.
@@ -51,7 +52,7 @@ func connectControlD(ctx context.Context, cfg *config.Config, logger *slog.Logge
 	if err != nil {
 		return nil, err
 	}
-	c := &controlD{Reader: reader}
+	c := &controlD{Reader: reader, logger: logger}
 
 	if cfg.WriteEnabled {
 		if err := verifyToken(ctx, "write", cfg.WriteToken, mopts, logger); err != nil {
@@ -59,6 +60,11 @@ func connectControlD(ctx context.Context, cfg *config.Config, logger *slog.Logge
 		}
 		if c.Writer, err = management.NewWriter(cfg, mopts); err != nil {
 			return nil, err
+		}
+		if cfg.DestructiveEnabled {
+			if c.Destructive, err = management.NewDestructive(cfg, c.Writer); err != nil {
+				return nil, err
+			}
 		}
 	}
 
@@ -119,7 +125,13 @@ func (c *controlD) upstreams() mcpserver.Upstreams {
 		h["doh_verdict"] = c.DoH.Health
 	}
 	// Assign only non-nil clients: a nil pointer in an interface is not nil.
-	var src tools.Sources
+	src := tools.Sources{Logger: c.logger}
+	if c.Writer != nil {
+		src.Writer = c.Writer
+	}
+	if c.Destructive != nil {
+		src.Destructive = c.Destructive
+	}
 	if c.Analytics != nil {
 		src.Analytics = c.Analytics
 	}

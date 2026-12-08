@@ -40,7 +40,7 @@ func NewServer(cfg *config.Config, build BuildInfo, up Upstreams, logger *slog.L
 		Title:   "Control D",
 		Version: build.Version,
 	}, &mcp.ServerOptions{
-		Instructions: "Tools for inspecting a Control D account. Call get_server_info to see which capabilities this deployment enables.",
+		Instructions: instructions(cfg),
 		Logger:       sdkLogger(logger),
 	})
 	s.AddReceivingMiddleware(callLogger(logger))
@@ -48,8 +48,19 @@ func NewServer(cfg *config.Config, build BuildInfo, up Upstreams, logger *slog.L
 	if up.Tools != nil {
 		registerReadTools(s, up.Tools)
 		registerDiagnosticTools(s, up.Tools)
+		registerWriteTools(s, up.Tools)
 	}
 	return s
+}
+
+func instructions(cfg *config.Config) string {
+	text := "Tools for inspecting a Control D account. Call get_server_info to see which capabilities this deployment enables."
+	if cfg.WriteEnabled {
+		text = "Tools for inspecting and changing a Control D account. Call get_server_info to see which capabilities this deployment enables." +
+			" Changes apply to live DNS filtering immediately: read the current state first, prefer dry_run when unsure, and confirm significant changes with the user." +
+			" Deletions take two calls: a preview with a confirmation token, then the deletion."
+	}
+	return text
 }
 
 // NewHandler returns the MCP endpoint, wrapped by cross-origin protection and

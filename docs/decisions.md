@@ -22,6 +22,36 @@ opt-in because their blast radius differs from ordinary writes.
 allow writes. Startup rejects destructive mode without active writes, and
 reports a stray `CONTROLD_ENABLE_WRITE` instead of honoring it.
 
+## Confirmation tokens use a per-process key
+
+**Decision.** Destructive tools sign their confirmation tokens with a random
+key generated at startup. There is no setting to provide the key.
+
+**Rationale.** A configured key is one more secret to generate, store and
+rotate, for a need (several replicas sharing confirmations) that a
+single-replica deployment does not have. A token bound to the previewed state
+and valid for 5 minutes needs no persistence.
+
+**Consequences.** A restart between preview and confirmation means asking
+for a new preview. Several replicas need session affinity for the two calls,
+or a single replica. A shared key can be added if that becomes a real need.
+
+## Writes are checked by reading them back
+
+**Decision.** Every write is validated with the READ token before it is
+sent, sent once, then read back with the READ token and compared with the
+request.
+
+**Rationale.** Control D answers `200` to fields it ignores (for example the
+`profile` key of a read instead of the `profile_id` key of a write), so a
+successful response does not prove a change. Retrying a write after an
+ambiguous failure could apply it twice.
+
+**Consequences.** A write costs extra reads. A result can be applied yet not
+match the request, which is reported to the model as such. A read-back
+failure after an accepted write is not an error, so that the model does not
+repeat the change.
+
 ## DNS verdicts are enabled by default
 
 **Decision.** The DoH verdict source is on unless

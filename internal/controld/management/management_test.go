@@ -97,6 +97,7 @@ func TestReaderDecodesObservedShapes(t *testing.T) {
 		"GET /profiles/prof0001/rules/all":    "rules_all.json",
 		"GET /profiles/prof0001/default":      "default_set.json",
 		"GET /profiles/prof0002/default":      "default_none.json",
+		"GET /profiles/prof0003/default":      "default_unwrapped.json",
 		"GET /devices":                        "devices.json",
 		"GET /devices/types":                  "device_types.json",
 		"GET /access":                         "access_empty.json",
@@ -135,6 +136,10 @@ func TestReaderDecodesObservedShapes(t *testing.T) {
 	}
 	if d, err := r.DefaultRule(ctx, "prof0002"); err != nil || d != nil {
 		t.Fatalf("DefaultRule(none) = %+v, %v", d, err)
+	}
+	// A new profile answers with the action directly in body.
+	if d, err := r.DefaultRule(ctx, "prof0003"); err != nil || d == nil || d.Do != 0 {
+		t.Fatalf("DefaultRule(unwrapped) = %+v, %v", d, err)
 	}
 	devices, err := r.Devices(ctx)
 	if err != nil || devices[0].Resolvers.UID != devices[0].PK || devices[0].Stats != 2 || devices[0].ParentDevice.ClientID != "laptop" {
@@ -231,8 +236,8 @@ func TestWriterConstruction(t *testing.T) {
 
 func TestWriterSendsMutationsWithWriteTokenOnly(t *testing.T) {
 	f := newFakeAPI(t, map[string]string{
-		"POST /profiles/prof0001/rules":          "default_set.json",
-		"DELETE /profiles/prof0001/groups/42":    "default_set.json",
+		"POST /profiles/prof0001/rules":          "write_ok.json",
+		"DELETE /profiles/prof0001/groups/42":    "write_ok.json",
 		"PUT /profiles/prof0001/rules/a.example": "503:error_404.json",
 	})
 	cfg := &config.Config{WriteEnabled: true, DestructiveEnabled: true, WriteToken: config.NewSecret(writeToken)}
@@ -242,20 +247,19 @@ func TestWriterSendsMutationsWithWriteTokenOnly(t *testing.T) {
 	}
 	ctx := context.Background()
 
-	if err := w.sendForm(ctx, http.MethodPost, "POST /profiles/{id}/rules", "/profiles/prof0001/rules",
-		map[string][]string{"hostnames[]": {"a.example"}, "do": {"0"}, "status": {"1"}}); err != nil {
-		t.Fatalf("sendForm: %v", err)
+	if err := w.CreateRules(ctx, "prof0001", RuleWrite{Hostnames: []string{"a.example"}, Action: ActionWrite{Do: 0, Enabled: true}}); err != nil {
+		t.Fatalf("CreateRules: %v", err)
 	}
 	d, err := NewDestructive(cfg, w)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := d.delete(ctx, "DELETE /profiles/{id}/groups/{folder}", "/profiles/prof0001/groups/42", nil); err != nil {
-		t.Fatalf("delete: %v", err)
+	if err := d.DeleteFolder(ctx, "prof0001", 42); err != nil {
+		t.Fatalf("DeleteFolder: %v", err)
 	}
 	// A failed mutation is not replayed.
-	if err := w.sendJSON(ctx, http.MethodPut, "PUT /profiles/{id}/rules/{hostname}", "/profiles/prof0001/rules/a.example", map[string]int{"status": 0}); !errors.Is(err, upstream.ErrUnavailable) {
-		t.Fatalf("sendJSON: %v", err)
+	if err := w.SetRuleEnabled(ctx, "prof0001", "a.example", false); !errors.Is(err, upstream.ErrUnavailable) {
+		t.Fatalf("SetRuleEnabled: %v", err)
 	}
 	// Reads are refused before the network.
 	if _, err := w.c.Do(ctx, upstream.Request{Method: http.MethodGet, Op: "GET /profiles", Path: "/profiles"}); !errors.Is(err, upstream.ErrMethodNotAllowed) {
@@ -274,8 +278,122 @@ func TestWriterSendsMutationsWithWriteTokenOnly(t *testing.T) {
 	if calls[0].contentType != "application/x-www-form-urlencoded" || !strings.Contains(calls[0].body, "hostnames%5B%5D=a.example") {
 		t.Errorf("form call = %+v", calls[0])
 	}
+	if calls[1].body != "" || calls[1].contentType != "" {
+		t.Errorf("delete sent a body: %+v", calls[1])
+	}
 	if calls[2].contentType != "application/json" || calls[2].body != `{"status":0}` {
 		t.Errorf("json call = %+v", calls[2])
+	}
+}
+
+// TestWriterContracts pins the method, path and body of every write: the
+// API answers 200 to fields it ignores, so a wrong field name fails silently.
+func TestWriterContracts(t *testing.T) {
+	f := newFakeAPI(t, map[string]string{
+		"POST /profiles/prof0001/rules":               "write_ok.json",
+		"PUT /profiles/prof0001/rules":                "write_ok.json",
+		"PUT /profiles/prof0001/rules/%2A.example":    "write_ok.json",
+		"POST /profiles/prof0001/groups":              "group_created.json",
+		"PUT /profiles/prof0001/groups/77":            "write_ok.json",
+		"PUT /profiles/prof0001/filters/filter/ads":   "write_ok.json",
+		"PUT /profiles/prof0001/services/netflix":     "write_ok.json",
+		"PUT /profiles/prof0001/default":              "write_ok.json",
+		"PUT /profiles/prof0001/options/ai_malware":   "write_ok.json",
+		"POST /profiles":                              "profile_created.json",
+		"PUT /profiles/prof0001":                      "write_ok.json",
+		"POST /devices":                               "device_created.json",
+		"PUT /devices/abc123def4":                     "write_ok.json",
+		"DELETE /profiles/prof0001/rules/%2A.example": "write_ok.json",
+		"DELETE /profiles/prof0009":                   "write_ok.json",
+		"DELETE /devices/abc123def4":                  "write_ok.json",
+	})
+	cfg := &config.Config{WriteEnabled: true, DestructiveEnabled: true, WriteToken: config.NewSecret(writeToken)}
+	w, err := NewWriter(cfg, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	d, err := NewDestructive(cfg, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	full := 2
+	name, prof, none := "Lab 2", "prof0002", ""
+
+	type want struct{ method, path, body string }
+	for _, tc := range []struct {
+		name string
+		call func() error
+		want want
+	}{
+		{"create rules", func() error {
+			return w.CreateRules(ctx, "prof0001", RuleWrite{Hostnames: []string{"a.example", "*.b.example"}, Action: ActionWrite{Do: 3, Enabled: true, Via: "LAX"}, Folder: 42})
+		}, want{"POST", "/profiles/prof0001/rules", "do=3&group=42&hostnames%5B%5D=a.example&hostnames%5B%5D=%2A.b.example&status=1&via=LAX"}},
+		{"update rules", func() error {
+			return w.UpdateRules(ctx, "prof0001", RuleWrite{Hostnames: []string{"a.example"}, Action: ActionWrite{Do: 1}})
+		}, want{"PUT", "/profiles/prof0001/rules", "do=1&group=0&hostnames%5B%5D=a.example&status=0"}},
+		{"rule state", func() error { return w.SetRuleEnabled(ctx, "prof0001", "*.example", true) },
+			want{"PUT", "/profiles/prof0001/rules/%2A.example", `{"status":1}`}},
+		{"create folder", func() error {
+			id, err := w.CreateFolder(ctx, "prof0001", "Ads", true)
+			if err == nil && id != 77 {
+				t.Errorf("folder ID = %d", id)
+			}
+			return err
+		}, want{"POST", "/profiles/prof0001/groups", "name=Ads&status=1"}},
+		{"update folder", func() error { return w.UpdateFolder(ctx, "prof0001", 77, "Ads", false) },
+			want{"PUT", "/profiles/prof0001/groups/77", "name=Ads&status=0"}},
+		{"filter", func() error { return w.SetFilter(ctx, "prof0001", "ads", true, "ads_medium") },
+			want{"PUT", "/profiles/prof0001/filters/filter/ads", "do=0&lvl=ads_medium&status=1"}},
+		{"service", func() error { return w.SetService(ctx, "prof0001", "netflix", ActionWrite{Do: 0, Enabled: true}) },
+			want{"PUT", "/profiles/prof0001/services/netflix", "do=0&status=1"}},
+		{"default rule", func() error { return w.SetDefaultRule(ctx, "prof0001", ActionWrite{Do: 0}) },
+			want{"PUT", "/profiles/prof0001/default", "do=0&status=1"}},
+		{"option", func() error { return w.SetOption(ctx, "prof0001", "ai_malware", true, "0.9") },
+			want{"PUT", "/profiles/prof0001/options/ai_malware", "status=1&value=0.9"}},
+		{"create profile", func() error {
+			p, err := w.CreateProfile(ctx, "Guests", "prof0001")
+			if err == nil && p.PK != "prof0009" {
+				t.Errorf("profile = %+v", p)
+			}
+			return err
+		}, want{"POST", "/profiles", "clone_profile_id=prof0001&name=Guests"}},
+		{"rename profile", func() error { return w.RenameProfile(ctx, "prof0001", "Home 2") },
+			want{"PUT", "/profiles/prof0001", "name=Home+2"}},
+		{"create device", func() error {
+			dev, err := w.CreateDevice(ctx, DeviceWrite{Name: "Lab", ProfileID: "prof0001", Stats: &full})
+			if err == nil && dev.PK != "new000dev1" {
+				t.Errorf("device = %+v", dev)
+			}
+			return err
+		}, want{"POST", "/devices", "name=Lab&profile_id=prof0001&stats=2"}},
+		{"update device", func() error {
+			return w.UpdateDevice(ctx, "abc123def4", DeviceUpdate{Name: &name, ProfileID: &prof, Profile2: &none})
+		}, want{"PUT", "/devices/abc123def4", "name=Lab+2&profile_id=prof0002&profile_id2=-1"}},
+		{"delete rule", func() error { return d.DeleteRule(ctx, "prof0001", "*.example") },
+			want{"DELETE", "/profiles/prof0001/rules/%2A.example", ""}},
+		{"delete profile", func() error { return d.DeleteProfile(ctx, "prof0009") },
+			want{"DELETE", "/profiles/prof0009", ""}},
+		{"delete device", func() error { return d.DeleteDevice(ctx, "abc123def4") },
+			want{"DELETE", "/devices/abc123def4", ""}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			before := len(f.recorded())
+			if err := tc.call(); err != nil {
+				t.Fatal(err)
+			}
+			calls := f.recorded()[before:]
+			if len(calls) != 1 {
+				t.Fatalf("calls = %+v", calls)
+			}
+			c := calls[0]
+			if c.method != tc.want.method || c.path != tc.want.path || c.body != tc.want.body {
+				t.Errorf("got %s %s %q, want %s %s %q", c.method, c.path, c.body, tc.want.method, tc.want.path, tc.want.body)
+			}
+		})
+	}
+	if err := w.UpdateDevice(ctx, "abc123def4", DeviceUpdate{}); err == nil {
+		t.Error("empty device update accepted")
 	}
 }
 
@@ -287,5 +405,36 @@ func TestVerifyToken(t *testing.T) {
 	f.routes["GET /users"] = "401:error_404.json"
 	if err := VerifyToken(context.Background(), config.NewSecret("revoked"), f.options()); !errors.Is(err, upstream.ErrUnauthorized) {
 		t.Fatalf("revoked token: %v", err)
+	}
+}
+
+// An accepted creation whose response does not say what was created is told
+// apart from a refused one: the first happened and must not be repeated.
+func TestWriterUnidentifiedCreation(t *testing.T) {
+	f := newFakeAPI(t, map[string]string{
+		"POST /profiles":                 "write_ok.json",
+		"POST /profiles/prof0001/groups": "write_ok.json",
+		"POST /devices":                  "write_ok.json",
+		"POST /profiles/prof0002/groups": "200:error_404.json",
+	})
+	cfg := &config.Config{WriteEnabled: true, WriteToken: config.NewSecret(writeToken)}
+	w, err := NewWriter(cfg, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	if _, err := w.CreateProfile(ctx, "Guests", ""); !errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("CreateProfile: %v", err)
+	}
+	if _, err := w.CreateFolder(ctx, "prof0001", "Ads", true); !errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("CreateFolder: %v", err)
+	}
+	if _, err := w.CreateDevice(ctx, DeviceWrite{Name: "Lab", ProfileID: "prof0001"}); !errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("CreateDevice: %v", err)
+	}
+	// A refusal stays a refusal.
+	if _, err := w.CreateFolder(ctx, "prof0002", "Ads", true); err == nil || errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("refused CreateFolder: %v", err)
 	}
 }

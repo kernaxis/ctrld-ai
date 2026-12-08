@@ -9,7 +9,7 @@ limits are. Settings are in [configuration](configuration.md).
 |----------|------------|
 | MCP clients → ctrld-ai | Static bearer token (`MCP_AUTH_MODE=token`), or an external gateway (`none`). |
 | Browsers → ctrld-ai | Cross-origin request rejection. |
-| ctrld-ai → Control D | Separate READ and WRITE API tokens, each bound to an HTTP client that only allows its own methods; writes only when the WRITE token is configured. |
+| ctrld-ai → Control D | Separate READ and WRITE API tokens, each bound to an HTTP client that only allows its own methods; writes only when the WRITE token is configured, deletions only with a separate opt-in and a two-step confirmation. |
 | Operators → logs | Secrets are redacted on every output path; tool arguments are not logged. |
 
 ## Inbound authentication
@@ -77,6 +77,37 @@ in [configuration](configuration.md#client-addresses).
 - Upstream redirects are not followed, so a token is never replayed to
   another host. The Analytics host is validated against a strict pattern;
   a host missing from the account's analytics regions is logged as a warning.
+
+## Writes and confirmation
+
+Write tools exist only when the WRITE token is set, and destructive tools
+only with `CONTROLD_ENABLE_DESTRUCTIVE=true` on top. What protects the
+account then:
+
+- **Validation first.** Every reference in a write request is checked with
+  the READ token before the WRITE token is used; an invalid request sends
+  nothing. Writes are never retried, and every one that reaches Control D is
+  logged at `info` with the tool, the profile or endpoint ID and the outcome
+  (patterns and names only at `debug`, like other tool arguments).
+- **Read-back.** After a write, the state is read again and compared with the
+  request, so a change Control D silently ignored is reported.
+- **Two-step deletions.** A destructive tool first returns a preview and a
+  confirmation token: an HMAC-SHA256 over the tool, its resolved arguments, a
+  fingerprint of the previewed state and an expiry of 5 minutes, keyed by a
+  random secret generated at startup. The deletion needs that token, and is
+  refused if the arguments or the previewed state changed. A restart, or
+  another replica, does not accept the token.
+
+**What the confirmation does not do.** The token is returned to the same
+model that asked for the preview, and that model can confirm on its own. It
+stops a deletion made in a single call and gives the MCP client a preview to
+show, but it is not a human approval. A model can be steered by text it
+reads: account data such as rule patterns, endpoint names or queried domains
+in the query log can carry instructions. The only human gate is the MCP
+client's own approval of tool calls; keep it on for write and destructive
+tools, and keep `CONTROLD_ENABLE_DESTRUCTIVE` off unless deletions are
+needed. A WRITE token used by ctrld-ai should belong to an account, or an
+organization scope, where such changes are acceptable.
 
 ## Tool output
 

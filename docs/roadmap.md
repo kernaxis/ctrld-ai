@@ -16,7 +16,7 @@ Status legend: `planned` · `in progress` · `done`.
 | P4 | Read-only MCP tools | done |
 | P5 | DNS analytics and diagnostic tools | done |
 | P6 | Packaging, release automation, documentation | done |
-| P7 | Write and administration tools | planned |
+| P7 | Write and administration tools | in progress |
 | P8 | Additional transports and authentication mechanisms | planned |
 
 ## Architectural guardrails
@@ -162,6 +162,14 @@ demand).
 Custom rules and folders, filters and services toggles, profile options, then
 profile and endpoint administration. Destructive tools behind the dedicated
 opt-in. Dry-run and confirmation mechanisms decided when the phase opens.
+
+Outcome so far: twelve write tools and four destructive tools, listed in
+[tools](tools.md#write-tools). Every write is validated with the READ token,
+sent once, then read back and compared with the request; every write accepts
+`dry_run`. Deletions take two calls, a preview and a confirmation token bound
+to the arguments and the previewed state (see [decisions](decisions.md)).
+Remaining: the live write tests (`go test -tags live_write`), which prove the
+field names against the real API and settle the disabled-folder question.
 
 ## P8 — Extensions
 

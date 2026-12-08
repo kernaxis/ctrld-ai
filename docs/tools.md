@@ -1,11 +1,15 @@
 # Tools
 
-Every tool below only reads the Control D account. The live verdict tool
-also performs a real DNS lookup on an endpoint, which Control D is asked not
-to log. All of them carry the MCP
-annotations `readOnlyHint` and `idempotentHint`; those that call Control D
-also carry `openWorldHint`. Results are returned as structured content with
-an output schema, and as the same JSON in a text block.
+The tools in [Reference](#reference) only read the Control D account. The
+live verdict tool also performs a real DNS lookup on an endpoint, which
+Control D is asked not to log. All of them carry the MCP annotations
+`readOnlyHint` and `idempotentHint`; those that call Control D also carry
+`openWorldHint`. Results are returned as structured content with an output
+schema, and as the same JSON in a text block.
+
+The [write tools](#write-tools) appear only when writes are enabled, and the
+[destructive tools](#destructive-tools) only when destructive operations are
+enabled on top (see [configuration](configuration.md#control-d-tokens-and-write-access)).
 
 ## Conventions
 
@@ -129,8 +133,79 @@ dropdown whose catalog lists choices without values (for example the EDNS
 client subnet option) shows no default and no label, because how its values
 map to the choices was not observed.
 
+## Write tools
+
+Listed when `CONTROLD_API_TOKEN_WRITE` is set. Every change applies to the
+Control D resolvers immediately.
+
+| Tool | Arguments | Changes |
+|------|-----------|---------|
+| `create_custom_rules` | `profile`, `patterns` (≤ 100), `action`, `via`, `folder`, `enabled` | Creates rules with one action. Patterns that already have a rule are refused. |
+| `update_custom_rule` | `profile`, `pattern`, `action`, `via`, `folder`, `enabled` | Changes one rule; omitted fields keep their value. |
+| `create_rule_folder` | `profile`, `name`, `enabled` | Creates an empty folder; names are unique per profile. |
+| `update_rule_folder` | `profile`, `folder`, `name`, `enabled` | Renames a folder or changes its state. |
+| `set_profile_filter` | `profile`, `filter`, `enabled`, `level` | Turns a native or third-party filter on or off, at a level when it has levels. |
+| `set_profile_service` | `profile`, `service`, `action`, `via`, `enabled` | Sets the profile's rule for a catalog service, or toggles the existing one. |
+| `set_default_rule` | `profile`, `action` (`bypass`, `block`, `redirect`), `via` | Sets the fallback for queries nothing else decides. |
+| `set_profile_option` | `profile`, `option`, `enabled`, `value` | Sets a toggle, a dropdown choice or a field; `enabled: false` returns it to its default. |
+| `create_profile` | `name`, `clone_from` | Creates a blank profile or a copy. Names are unique in the account. |
+| `update_profile` | `profile`, `name` | Renames a profile. |
+| `create_endpoint` | `name`, `profile`, `second_profile`, `analytics_level` | Creates an endpoint and returns its DoH resolver. |
+| `update_endpoint` | `endpoint`, `name`, `profile`, `second_profile` (`none` removes it), `analytics_level` | Changes an endpoint; omitted fields keep their value. |
+
+- **Actions and targets.** `action` is `block`, `bypass`, `spoof` or
+  `redirect`. `spoof` needs `via`, the IP address or hostname to answer with;
+  `redirect` needs `via`, a proxy location ID from `list_proxies`. Services
+  and the default rule do not take `spoof`.
+- **Patterns** are lowercased and checked: letters, digits, `-`, `_` and the
+  wildcard `*` in any label. Internationalized names must be given in their
+  punycode (`xn--`) form.
+- **Validation before writing.** Every reference (profile, folder, filter
+  and level, service, option and value, proxy, endpoint) is checked with the
+  READ token first. An invalid request sends nothing to Control D.
+- **Result.** `{applied, dry_run, before, after, matches_request, notes}`.
+  After a change, `after` is read back from Control D with the READ token and
+  `matches_request` says whether it is the state requested: Control D
+  accepts fields it ignores, so a change that did not take is reported, not
+  assumed. A request that changes nothing sends nothing (`applied: false`).
+- **`dry_run: true`** validates the request and returns the expected state
+  in `after` without writing.
+- **No retries.** A write is sent once. When it went through but the
+  read-back failed, the result is not an error: its note says not to repeat
+  the call. The same holds for a creation Control D accepted without saying
+  what it created: the new item is looked up by name instead.
+- **State-only rule changes** use the status-only call, which keeps a
+  redirect rule's target; restating a redirect without its target is
+  rejected by Control D.
+
+## Destructive tools
+
+Listed when `CONTROLD_ENABLE_DESTRUCTIVE=true` as well.
+
+| Tool | Arguments | Deletes |
+|------|-----------|---------|
+| `delete_custom_rules` | `profile`, `patterns` (≤ 50) | Custom rules. A failure stops the deletion and says which rules were already deleted. |
+| `delete_rule_folder` | `profile`, `folder` | A folder and every rule in it; the preview lists them (at most 50, with the total). |
+| `delete_profile` | `profile` | A profile. Refused, without a token, while an endpoint enforces it. The token expires when the profile's counts or update time change. |
+| `delete_endpoint` | `endpoint` | An endpoint: devices using its resolvers stop resolving through Control D, and its resolver addresses are lost. |
+
+Each takes two calls:
+
+1. Without `confirmation_token`, nothing is deleted. The result holds the
+   `preview`, read from Control D, a `confirmation_token` and its
+   `expires_at` (5 minutes).
+2. With the same arguments and the token, the deletion happens. The token is
+   refused if the arguments differ, if the previewed state changed in
+   between (for example a rule was added to the folder), if it expired, or if
+   the server restarted.
+
+The token goes back to the model that asked for the preview, so it is not a
+human approval: see [security](security.md#writes-and-confirmation).
+
 ## Not yet available
 
 - Organization tools (organization, members, sub-organizations, internal
   domains): deferred until they can be tested on an Organization account.
-- Writes: phase 7.
+- Restrictions, authorized IP addresses (`/access`), client aliases and
+  analytics deletions are not exposed.
+- Pausing a profile (`disable_ttl`) is not exposed.
