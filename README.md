@@ -41,9 +41,36 @@ docker run -d --name ctrld-ai -p 127.0.0.1:8080:8080 \
   ghcr.io/kernaxis/ctrld-ai:latest
 ```
 
-A Compose example with file-based secrets is in
-[deploy/compose.yaml](deploy/compose.yaml); reverse proxy, TLS and upgrades
-are covered in [deployment](docs/deployment.md).
+### Docker Compose
+
+Minimal `compose.yaml`, with the tokens in a `.env` file next to it
+(`MCP_AUTH_TOKEN=...` and `CONTROLD_API_TOKEN_READ=...`, one per line):
+
+```yaml
+services:
+  ctrld-ai:
+    image: ghcr.io/kernaxis/ctrld-ai:latest
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8080:8080"
+    environment:
+      MCP_AUTH_TOKEN: ${MCP_AUTH_TOKEN:?set MCP_AUTH_TOKEN in .env}
+      CONTROLD_API_TOKEN_READ: ${CONTROLD_API_TOKEN_READ:?set CONTROLD_API_TOKEN_READ in .env}
+      # Enables the write tools:
+      # CONTROLD_API_TOKEN_WRITE: ${CONTROLD_API_TOKEN_WRITE}
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+```
+
+```bash
+docker compose up -d
+```
+
+Tokens passed as environment variables are visible to anyone who can run
+`docker inspect`. [deploy/compose.yaml](deploy/compose.yaml) reads them from
+secret files instead and adds resource limits; reverse proxy, TLS and
+upgrades are covered in [deployment](docs/deployment.md).
 
 ## Build from source
 

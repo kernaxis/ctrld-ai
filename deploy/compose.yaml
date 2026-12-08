@@ -23,8 +23,9 @@ services:
     environment:
       CONTROLD_API_TOKEN_READ_FILE: /run/secrets/controld_read_token
       MCP_AUTH_TOKEN_FILE: /run/secrets/mcp_auth_token
-      # Writes stay off until P7 ships write tools; a write token would then be
-      # added as another secret with CONTROLD_API_TOKEN_WRITE_FILE.
+      # Write tools: add a controld_write_token secret (below and under
+      # secrets:) and uncomment. Deletions also need CONTROLD_ENABLE_DESTRUCTIVE.
+      # CONTROLD_API_TOKEN_WRITE_FILE: /run/secrets/controld_write_token
       # Behind a reverse proxy on this host, trust it for client addresses:
       # MCP_TRUSTED_PROXIES: 172.16.0.0/12
       LOG_FORMAT: json
