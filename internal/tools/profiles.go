@@ -107,13 +107,29 @@ type Restriction struct {
 	Description string `json:"description,omitempty"`
 }
 
+// defaultRule returns a profile's default rule, or nil when none is set.
+// GET /profiles/{id}/default answers an empty default for a redirect
+// (observed), while the profile summary of GET /profiles carries it: the
+// summary fills that gap. p must be freshly read.
+func (s *Service) defaultRule(ctx context.Context, p management.Profile) (*management.Action, error) {
+	def, err := s.m.DefaultRule(ctx, p.PK)
+	if err != nil || def != nil {
+		return def, err
+	}
+	if p.Summary.Default.Status == 1 {
+		a := p.Summary.Default
+		return &a, nil
+	}
+	return nil, nil
+}
+
 // ProfileSettings returns the default rule, options and restrictions.
 func (s *Service) ProfileSettings(ctx context.Context, r ProfileRequest) (ProfileSettings, error) {
 	p, err := s.resolveProfile(ctx, r.Profile)
 	if err != nil {
 		return ProfileSettings{}, err
 	}
-	def, err := s.m.DefaultRule(ctx, p.PK)
+	def, err := s.defaultRule(ctx, p)
 	if err != nil {
 		return ProfileSettings{}, err
 	}

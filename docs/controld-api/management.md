@@ -157,6 +157,10 @@ label the result as a model, and prefer the DoH verdict when available.
 - `POST /profiles` returns `body.profiles[]` with the new profile. A new
   profile's `GET /profiles/{id}/default` returns `{"do":1,"status":1}`, while an
   existing profile returned `{"default": []}`: decoders must accept both.
+- `GET /profiles/{id}/default` returns `{"default": []}` for a profile whose
+  default rule is a redirect, which `profile.da` of `GET /profiles` does
+  carry (`do` 3 with its `via`); block and bypass defaults agree in both.
+  ctrld-ai falls back to `profile.da` when the endpoint reports none.
 - `POST /devices` returns the device object directly in `body` (no `devices`
   wrapper), unlike the documented convention.
 - `POST /profiles/{id}/rules` with `hostnames[]` creates several rules in one

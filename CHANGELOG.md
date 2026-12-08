@@ -65,3 +65,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   exits with code 1; network failures only warn.
 - CI (formatting, vet, golangci-lint, race tests, build) and security checks
   (workflow audit, govulncheck), with Dependabot.
+
+### Fixed
+
+- A redirect default rule was reported as unset by `get_profile_settings`,
+  the diagnostics and `set_default_rule`'s read-back: Control D's default-rule
+  endpoint omits it, so the profile summary is used instead.

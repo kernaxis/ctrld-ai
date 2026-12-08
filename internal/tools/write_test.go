@@ -261,6 +261,16 @@ func (f *fakeAccount) SetDefaultRule(_ context.Context, p string, a management.A
 		a.Enabled = true
 		st := stored(a)
 		f.defaults[p] = &st
+		// As observed: GET /profiles/{id}/default answers an empty default
+		// for a redirect, which only the profile summary carries.
+		if a.Do == 3 {
+			f.defaults[p] = nil
+		}
+		for i := range f.profiles {
+			if f.profiles[i].PK == p {
+				f.profiles[i].Summary.Default = st
+			}
+		}
 	}
 	return err
 }
@@ -641,6 +651,15 @@ func TestProfileSettingsWrites(t *testing.T) {
 	dr, err := s.SetDefaultRule(ctx, SetDefaultRuleRequest{ProfileRequest: ProfileRequest{"p1"}, ActionInput: ActionInput{Action: "block"}})
 	if err != nil || dr.After.Action.Label != "block" || len(dr.Notes) == 0 {
 		t.Fatalf("default rule: %+v, %v", dr, err)
+	}
+	// A redirect default is read back from the profile summary.
+	rd, err := s.SetDefaultRule(ctx, SetDefaultRuleRequest{ProfileRequest: ProfileRequest{"p1"}, ActionInput: ActionInput{Action: "redirect", Via: "yyz"}})
+	if err != nil || !rd.Applied || rd.After.Action == nil || rd.After.Action.Via == "" || !*rd.MatchesRequest {
+		t.Fatalf("redirect default: %+v, %v", rd, err)
+	}
+	ps, err := s.ProfileSettings(ctx, ProfileRequest{"p1"})
+	if err != nil || ps.DefaultRule == nil || ps.DefaultRule.Via == "" {
+		t.Fatalf("settings after a redirect default: %+v, %v", ps.DefaultRule, err)
 	}
 	if _, err := s.SetDefaultRule(ctx, SetDefaultRuleRequest{ProfileRequest: ProfileRequest{"p1"}, ActionInput: ActionInput{Action: "spoof", Via: "192.0.2.1"}}); !errors.Is(err, ErrInvalidArgument) {
 		t.Errorf("spoof default: %v", err)
