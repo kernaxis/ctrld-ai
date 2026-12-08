@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"strings"
@@ -47,6 +48,20 @@ func (s *Service) readProfile(ctx context.Context, id string) (*ProfileState, er
 	return nil, nil
 }
 
+// findProfile looks a profile up by name, or returns nil.
+func (s *Service) findProfile(ctx context.Context, name string) (*ProfileState, error) {
+	profiles, err := s.m.Profiles(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range profiles {
+		if strings.EqualFold(p.Name, name) {
+			return &ProfileState{ID: p.PK, Name: p.Name}, nil
+		}
+	}
+	return nil, nil
+}
+
 // CreateProfileRequest is the input of create_profile.
 type CreateProfileRequest struct {
 	Name      string `json:"name" jsonschema:"profile name, unique in the account"`
@@ -84,6 +99,14 @@ func (s *Service) CreateProfile(ctx context.Context, r CreateProfileRequest) (Wr
 		id = created.PK
 	}
 	s.audit(ctx, "create_profile", err, []slog.Attr{slog.String("profile", id), slog.String("clone_from", clone)}, slog.String("name", name))
+	if errors.Is(err, management.ErrUnidentifiedResult) {
+		found, rerr := s.findProfile(ctx, name)
+		if found != nil {
+			expected.ID = found.ID
+		}
+		unidentified(&res, expected, found, rerr, sameProfile)
+		return res, nil
+	}
 	if err != nil {
 		return res, err
 	}
@@ -178,6 +201,21 @@ func (s *Service) readEndpoint(ctx context.Context, id string) (*EndpointState, 
 	return nil, nil
 }
 
+// findEndpoint looks an endpoint up by name, or returns nil.
+func (s *Service) findEndpoint(ctx context.Context, name string) (*EndpointState, error) {
+	devices, err := s.m.Devices(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, d := range devices {
+		if strings.EqualFold(d.Name, name) {
+			st := endpointState(d)
+			return &st, nil
+		}
+	}
+	return nil, nil
+}
+
 // checkEndpointName refuses a name another endpoint already has, which
 // Control D also refuses.
 func (s *Service) checkEndpointName(ctx context.Context, name, except string) error {
@@ -250,6 +288,14 @@ func (s *Service) CreateEndpoint(ctx context.Context, r CreateEndpointRequest) (
 		id = dev.PK
 	}
 	s.audit(ctx, "create_endpoint", err, []slog.Attr{slog.String("endpoint", id), slog.String("profile", p.PK)}, slog.String("name", name))
+	if errors.Is(err, management.ErrUnidentifiedResult) {
+		found, rerr := s.findEndpoint(ctx, name)
+		if found != nil {
+			expected.ID = found.ID
+		}
+		unidentified(&res, expected, found, rerr, sameEndpoint)
+		return res, nil
+	}
 	if err != nil {
 		return res, err
 	}

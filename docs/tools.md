@@ -172,7 +172,8 @@ Control D resolvers immediately.
   in `after` without writing.
 - **No retries.** A write is sent once. When it went through but the
   read-back failed, the result is not an error: its note says not to repeat
-  the call.
+  the call. The same holds for a creation Control D accepted without saying
+  what it created: the new item is looked up by name instead.
 - **State-only rule changes** use the status-only call, which keeps a
   redirect rule's target; restating a redirect without its target is
   rejected by Control D.
@@ -185,7 +186,7 @@ Listed when `CONTROLD_ENABLE_DESTRUCTIVE=true` as well.
 |------|-----------|---------|
 | `delete_custom_rules` | `profile`, `patterns` (≤ 50) | Custom rules. A failure stops the deletion and says which rules were already deleted. |
 | `delete_rule_folder` | `profile`, `folder` | A folder and every rule in it; the preview lists them (at most 50, with the total). |
-| `delete_profile` | `profile` | A profile. Refused, without a token, while an endpoint enforces it. |
+| `delete_profile` | `profile` | A profile. Refused, without a token, while an endpoint enforces it. The token expires when the profile's counts or update time change. |
 | `delete_endpoint` | `endpoint` | An endpoint: devices using its resolvers stop resolving through Control D, and its resolver addresses are lost. |
 
 Each takes two calls:

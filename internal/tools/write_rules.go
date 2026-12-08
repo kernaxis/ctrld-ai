@@ -2,6 +2,7 @@ package tools
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -258,6 +259,21 @@ func (s *Service) readFolder(ctx context.Context, profileID string, id int) (*Fo
 	return nil, nil
 }
 
+// findFolder looks a folder up by name, or returns nil.
+func (s *Service) findFolder(ctx context.Context, profileID, name string) (*Folder, error) {
+	groups, err := s.m.Groups(ctx, profileID)
+	if err != nil {
+		return nil, err
+	}
+	for _, g := range groups {
+		if strings.EqualFold(g.Name, name) {
+			f := folderState(g)
+			return &f, nil
+		}
+	}
+	return nil, nil
+}
+
 // CreateRuleFolder creates an empty custom-rule folder.
 func (s *Service) CreateRuleFolder(ctx context.Context, r CreateFolderRequest) (WriteResult[Folder], error) {
 	var res WriteResult[Folder]
@@ -287,6 +303,14 @@ func (s *Service) CreateRuleFolder(ctx context.Context, r CreateFolderRequest) (
 	}
 	id, err := s.w.CreateFolder(ctx, p.PK, name, enabled)
 	s.audit(ctx, "create_rule_folder", err, []slog.Attr{slog.String("profile", p.PK), slog.Int64("folder", id)}, slog.String("name", name))
+	if errors.Is(err, management.ErrUnidentifiedResult) {
+		found, rerr := s.findFolder(ctx, p.PK, name)
+		if found != nil {
+			expected.ID = found.ID
+		}
+		unidentified(&res, expected, found, rerr, sameFolder)
+		return res, nil
+	}
 	if err != nil {
 		return res, err
 	}

@@ -30,11 +30,14 @@ type fakeAccount struct {
 	options  []management.Option
 	proxies  []management.Proxy
 
-	writes    []string // every write, in order
-	writeErr  error    // returned by the next write
-	ignore    bool     // accept writes without applying them
-	readErr   error    // returned by reads once set
-	nextGroup int64
+	writes   []string // every write, in order
+	writeErr error    // returned by the next write
+	ignore   bool     // accept writes without applying them
+	// unidentified applies creations but answers as if the response did not
+	// say what was created.
+	unidentified bool
+	readErr      error // returned by reads once set
+	nextGroup    int64
 }
 
 func newFakeAccount() *fakeAccount {
@@ -197,6 +200,9 @@ func (f *fakeAccount) CreateFolder(_ context.Context, p, name string, enabled bo
 		}
 		f.groups[p] = append(f.groups[p], g)
 	}
+	if f.unidentified {
+		return 0, management.ErrUnidentifiedResult
+	}
 	return f.nextGroup, nil
 }
 
@@ -288,6 +294,9 @@ func (f *fakeAccount) CreateProfile(_ context.Context, name, clone string) (*man
 	if ok {
 		f.profiles = append(f.profiles, p)
 	}
+	if f.unidentified {
+		return nil, management.ErrUnidentifiedResult
+	}
 	return &p, nil
 }
 
@@ -326,6 +335,9 @@ func (f *fakeAccount) CreateDevice(_ context.Context, d management.DeviceWrite) 
 	}
 	if ok {
 		f.devices = append(f.devices, dev)
+	}
+	if f.unidentified {
+		return nil, management.ErrUnidentifiedResult
 	}
 	return &dev, nil
 }
@@ -690,6 +702,34 @@ func TestProfileAndEndpointWrites(t *testing.T) {
 	}
 }
 
+// A creation Control D accepted without saying what it created is applied,
+// never an error: the model would otherwise create it a second time.
+func TestUnidentifiedCreation(t *testing.T) {
+	f := newFakeAccount()
+	f.unidentified = true
+	s := newWriteService(f, false)
+
+	fr, err := s.CreateRuleFolder(ctx, CreateFolderRequest{ProfileRequest: ProfileRequest{"Home"}, Name: "Ads"})
+	if err != nil || !fr.Applied || fr.After == nil || fr.After.ID == 0 || !*fr.MatchesRequest || len(fr.Notes) == 0 {
+		t.Fatalf("folder: %+v, %v", fr, err)
+	}
+	pr, err := s.CreateProfile(ctx, CreateProfileRequest{Name: "Guests"})
+	if err != nil || !pr.Applied || pr.After == nil || pr.After.ID != "p9" || !*pr.MatchesRequest {
+		t.Fatalf("profile: %+v, %v", pr, err)
+	}
+	er, err := s.CreateEndpoint(ctx, CreateEndpointRequest{Name: "Lab", Profile: "Home"})
+	if err != nil || !er.Applied || er.After == nil || er.After.ID != "dev9" || !*er.MatchesRequest {
+		t.Fatalf("endpoint: %+v, %v", er, err)
+	}
+
+	// Accepted but not found by name: still applied, with a warning.
+	f.ignore = true
+	lost, err := s.CreateProfile(ctx, CreateProfileRequest{Name: "Ghost"})
+	if err != nil || !lost.Applied || lost.After != nil || lost.MatchesRequest != nil || len(lost.Notes) != 2 {
+		t.Fatalf("lost profile: %+v, %v", lost, err)
+	}
+}
+
 func TestDestructiveTwoStep(t *testing.T) {
 	f := newFakeAccount()
 	s := newWriteService(f, true)
@@ -783,6 +823,16 @@ func TestDeleteProfileAndEndpoint(t *testing.T) {
 		t.Fatalf("enforced profile: %v", err)
 	}
 	pv, err := s.DeleteProfile(ctx, DeleteProfileRequest{ProfileRequest: ProfileRequest{"Kids"}})
+	if err != nil || pv.ConfirmationToken == "" {
+		t.Fatal(pv, err)
+	}
+	// A configuration change that keeps every count moves the update time,
+	// which invalidates the token.
+	f.profiles[1].Updated = 1700000000
+	if _, err := s.DeleteProfile(ctx, DeleteProfileRequest{ProfileRequest: ProfileRequest{"p2"}, ConfirmRequest: ConfirmRequest{pv.ConfirmationToken}}); !errors.Is(err, ErrConfirmation) {
+		t.Fatalf("token survived a profile change: %v", err)
+	}
+	pv, err = s.DeleteProfile(ctx, DeleteProfileRequest{ProfileRequest: ProfileRequest{"Kids"}})
 	if err != nil || pv.ConfirmationToken == "" {
 		t.Fatal(pv, err)
 	}

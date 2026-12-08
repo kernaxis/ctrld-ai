@@ -219,10 +219,10 @@ func (s *Service) DeleteProfile(ctx context.Context, r DeleteProfileRequest) (De
 	if len(users) > 0 {
 		return res, fmt.Errorf("%w: profile %s is enforced by %s; Control D only deletes a profile no endpoint enforces: change those endpoints first", ErrInvalidArgument, p.Name, strings.Join(users, ", "))
 	}
+	// The summary keeps the profile's update time: the counts alone miss a
+	// configuration change that keeps them, and the token must then expire.
 	preview := ProfilePreview{Profile: profileSummary(p)}
-	sum := preview.Profile
-	sum.Updated = nil // a timestamp, not part of what is deleted
-	return twoStep(ctx, s, "delete_profile", r.ConfirmationToken, p.PK, sum, preview,
+	return twoStep(ctx, s, "delete_profile", r.ConfirmationToken, p.PK, preview.Profile, preview,
 		func() error { return s.d.DeleteProfile(ctx, p.PK) },
 		[]slog.Attr{slog.String("profile", p.PK)})
 }

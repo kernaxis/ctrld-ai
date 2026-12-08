@@ -21,6 +21,11 @@ var ErrWritesDisabled = errors.New("management: writes are disabled (no CONTROLD
 // requested without CONTROLD_ENABLE_DESTRUCTIVE.
 var ErrDestructiveDisabled = errors.New("management: destructive operations are disabled (CONTROLD_ENABLE_DESTRUCTIVE is not set)")
 
+// ErrUnidentifiedResult is returned when Control D accepted a creation but
+// its response does not say what it created. The creation happened: callers
+// must report it as applied and must not repeat it.
+var ErrUnidentifiedResult = errors.New("management: the creation was accepted but the response does not identify what was created")
+
 // Writer performs mutations with the WRITE token. Its transport refuses GET
 // and HEAD, so the WRITE token is never spent on reads: previews and
 // read-backs go through a Reader. Writes are never retried (see upstream.Do).
@@ -72,7 +77,16 @@ func (w *Writer) send(ctx context.Context, r upstream.Request, out any) error {
 	if err != nil {
 		return err
 	}
-	return w.c.DecodeEnvelope(r, resp.Body, out)
+	// The envelope says whether the mutation was accepted; only then is the
+	// body decoded, so a body that cannot be read is told apart from a
+	// refusal.
+	if err := w.c.DecodeEnvelope(r, resp.Body, nil); err != nil || out == nil {
+		return err
+	}
+	if err := w.c.DecodeEnvelope(r, resp.Body, out); err != nil {
+		return fmt.Errorf("%w: %w", ErrUnidentifiedResult, err)
+	}
+	return nil
 }
 
 // ActionWrite is a rule decision to write: Do is 0 block, 1 bypass, 2 spoof,
@@ -159,7 +173,7 @@ func (w *Writer) CreateFolder(ctx context.Context, profileID, name string, enabl
 	if len(body.Groups) == 1 {
 		return int64(body.Groups[0].PK), nil
 	}
-	return 0, fmt.Errorf("management: POST /profiles/{id}/groups: the response does not identify the new folder")
+	return 0, fmt.Errorf("%w: POST /profiles/{id}/groups", ErrUnidentifiedResult)
 }
 
 // UpdateFolder renames a folder or changes its state
@@ -224,8 +238,8 @@ func (w *Writer) CreateProfile(ctx context.Context, name, cloneFrom string) (*Pr
 	if err := w.sendForm(ctx, http.MethodPost, "POST /profiles", "/profiles", f, &body); err != nil {
 		return nil, err
 	}
-	if len(body.Profiles) == 0 {
-		return nil, fmt.Errorf("management: POST /profiles: the response holds no profile")
+	if len(body.Profiles) == 0 || body.Profiles[0].PK == "" {
+		return nil, fmt.Errorf("%w: POST /profiles holds no profile", ErrUnidentifiedResult)
 	}
 	return &body.Profiles[0], nil
 }
@@ -257,6 +271,9 @@ func (w *Writer) CreateDevice(ctx context.Context, d DeviceWrite) (*Device, erro
 	var dev Device
 	if err := w.sendForm(ctx, http.MethodPost, "POST /devices", "/devices", f, &dev); err != nil {
 		return nil, err
+	}
+	if dev.PK == "" {
+		return nil, fmt.Errorf("%w: POST /devices holds no device ID", ErrUnidentifiedResult)
 	}
 	return &dev, nil
 }

@@ -73,6 +73,20 @@ func noteReadBack(err error) string {
 	return "the change was sent and accepted, but reading it back failed (" + err.Error() + "); do not repeat the call, read the state with a list tool"
 }
 
+// unidentified reports a creation that Control D accepted without saying
+// what it created (management.ErrUnidentifiedResult). It is applied, never
+// an error the model could retry; found is the item located by name in the
+// read-back, nil when none was.
+func unidentified[T any](res *WriteResult[T], expected T, found *T, readErr error, same func(a, b T) bool) {
+	res.Notes = append(res.Notes, "Control D accepted the creation but its response did not identify the new item, so it was looked up by name; do not repeat the creation")
+	if readErr == nil && found == nil {
+		res.Applied = true
+		res.Notes = append(res.Notes, "no item of that name was found when reading back; check with a list tool before creating it again")
+		return
+	}
+	settle(res, expected, found, readErr, same)
+}
+
 // settle fills the result of an applied write from its read-back.
 func settle[T any](res *WriteResult[T], expected T, after *T, readErr error, same func(a, b T) bool) {
 	res.Applied = true

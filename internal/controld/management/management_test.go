@@ -407,3 +407,34 @@ func TestVerifyToken(t *testing.T) {
 		t.Fatalf("revoked token: %v", err)
 	}
 }
+
+// An accepted creation whose response does not say what was created is told
+// apart from a refused one: the first happened and must not be repeated.
+func TestWriterUnidentifiedCreation(t *testing.T) {
+	f := newFakeAPI(t, map[string]string{
+		"POST /profiles":                 "write_ok.json",
+		"POST /profiles/prof0001/groups": "write_ok.json",
+		"POST /devices":                  "write_ok.json",
+		"POST /profiles/prof0002/groups": "200:error_404.json",
+	})
+	cfg := &config.Config{WriteEnabled: true, WriteToken: config.NewSecret(writeToken)}
+	w, err := NewWriter(cfg, f.options())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+
+	if _, err := w.CreateProfile(ctx, "Guests", ""); !errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("CreateProfile: %v", err)
+	}
+	if _, err := w.CreateFolder(ctx, "prof0001", "Ads", true); !errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("CreateFolder: %v", err)
+	}
+	if _, err := w.CreateDevice(ctx, DeviceWrite{Name: "Lab", ProfileID: "prof0001"}); !errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("CreateDevice: %v", err)
+	}
+	// A refusal stays a refusal.
+	if _, err := w.CreateFolder(ctx, "prof0002", "Ads", true); err == nil || errors.Is(err, ErrUnidentifiedResult) {
+		t.Errorf("refused CreateFolder: %v", err)
+	}
+}
