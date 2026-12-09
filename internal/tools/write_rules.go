@@ -22,12 +22,15 @@ type RuleState struct {
 	Pattern string `json:"pattern"`
 	Action  Action `json:"action"`
 	Folder  int    `json:"folder" jsonschema:"folder ID; 0 is the root"`
+	Comment string `json:"comment,omitempty" jsonschema:"the rule's note; the write tools do not set it"`
 }
 
 func ruleState(r management.Rule) RuleState {
-	return RuleState{Pattern: r.PK, Action: actionOf(r.Action), Folder: int(r.Group)}
+	return RuleState{Pattern: r.PK, Action: actionOf(r.Action), Folder: int(r.Group), Comment: r.Comment}
 }
 
+// sameRules compares what the write tools set: the comment is not one of
+// them.
 func sameRules(a, b []RuleState) bool {
 	return slices.EqualFunc(a, b, func(x, y RuleState) bool {
 		return x.Pattern == y.Pattern && x.Folder == y.Folder && sameAction(x.Action, y.Action)
@@ -225,6 +228,10 @@ func (s *Service) UpdateCustomRule(ctx context.Context, r UpdateRuleRequest) (Wr
 		after = &got[0]
 	}
 	settle(&res, expected, after, rerr, func(a, b RuleState) bool { return sameRules([]RuleState{a}, []RuleState{b}) })
+	// Whether restating a rule keeps its comment is not documented.
+	if after != nil && before.Comment != "" && after.Comment == "" {
+		res.Notes = append(res.Notes, "the rule's comment was cleared by the change; it was: "+before.Comment)
+	}
 	return res, nil
 }
 

@@ -48,7 +48,7 @@ func newFakeAccount() *fakeAccount {
 		},
 		rules: map[string][]management.Rule{"p1": {
 			{PK: "ads.example", Action: management.Action{Do: 0, Status: 1}},
-			{PK: "*.cdn.example", Group: 7, Action: management.Action{Do: 1, Status: 1}},
+			{PK: "*.cdn.example", Group: 7, Action: management.Action{Do: 1, Status: 1}, Comment: "work CDN"},
 			{PK: "geo.example", Action: management.Action{Do: 3, Status: 1, Via: "AMS"}},
 		}},
 		groups: map[string][]management.Group{"p1": {{PK: 7, Name: "Work", Action: management.Action{Status: 1}, Count: 1}}},
@@ -521,6 +521,10 @@ func TestUpdateCustomRule(t *testing.T) {
 	// An action or folder change restates the whole rule.
 	zero := 0
 	res, err = s.UpdateCustomRule(ctx, UpdateRuleRequest{ProfileRequest: ProfileRequest{"p1"}, Pattern: "*.CDN.example", ActionInput: ActionInput{Action: "block"}, Folder: &zero})
+	// The fake, like a restatement may, drops the comment: it is reported.
+	if err != nil || res.Before.Comment != "work CDN" || !slices.ContainsFunc(res.Notes, func(n string) bool { return strings.Contains(n, "comment was cleared") }) {
+		t.Fatalf("comment: %+v, %v", res, err)
+	}
 	if err != nil {
 		t.Fatal(err)
 	}

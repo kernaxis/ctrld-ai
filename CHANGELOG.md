@@ -71,3 +71,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A redirect default rule was reported as unset by `get_profile_settings`,
   the diagnostics and `set_default_rule`'s read-back: Control D's default-rule
   endpoint omits it, so the profile summary is used instead.
+- Custom rule comments were dropped: `list_custom_rules` and the rule write
+  and deletion results now return them, and `search` matches them.
+  `update_custom_rule` reports a comment that a change cleared.

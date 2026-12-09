@@ -46,7 +46,7 @@ Documented in "Response Conventions":
 - `GET /profiles/{id}/rules/all` returns root and folder rules in one call; its
   count equalled root rules plus the sum of folder `count` values. Rule objects:
   `PK` (the hostname or pattern), `order`, `group`, `action.do`,
-  `action.status`.
+  `action.status`, and `comment` (a string) only on rules that have one.
 - Folders (`/groups`): `PK` is an integer, with `group` (name), `action.status`
   and `count`.
 - `GET /profiles/{id}` does not exist as a read: `404` "Select valid profile

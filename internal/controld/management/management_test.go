@@ -128,7 +128,8 @@ func TestReaderDecodesObservedShapes(t *testing.T) {
 		t.Fatalf("Groups = %+v, %v", groups, err)
 	}
 	rules, err := r.AllRules(ctx, "prof0001")
-	if err != nil || len(rules) != 2 || rules[1].Action.Do != 1 || rules[1].Action.Status != 0 || rules[1].Group != 42 {
+	if err != nil || len(rules) != 2 || rules[1].Action.Do != 1 || rules[1].Action.Status != 0 || rules[1].Group != 42 ||
+		rules[0].Comment != "" || rules[1].Comment != "kept for the TV app" {
 		t.Fatalf("AllRules = %+v, %v", rules, err)
 	}
 	if d, err := r.DefaultRule(ctx, "prof0001"); err != nil || d == nil || d.Do != 1 {
