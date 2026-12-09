@@ -130,6 +130,8 @@ type Rule struct {
 	Order  flexInt `json:"order"`
 	Group  flexInt `json:"group"`
 	Action Action  `json:"action"`
+	// Comment is the rule's free-text note, absent when none is set.
+	Comment string `json:"comment"`
 }
 
 // Option is a profile option definition (GET /profiles/options).

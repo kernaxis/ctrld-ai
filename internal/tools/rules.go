@@ -43,13 +43,14 @@ type RuleItem struct {
 	Action  Action `json:"action"`
 	Folder  int    `json:"folder" jsonschema:"folder ID; 0 is the root"`
 	Order   int    `json:"order"`
+	Comment string `json:"comment,omitempty" jsonschema:"the rule's note, written by the account owner"`
 }
 
 // ListRulesRequest filters list_custom_rules.
 type ListRulesRequest struct {
 	ProfileRequest
 	Folder  *int   `json:"folder,omitempty" jsonschema:"only rules of this folder ID (0 for the root)"`
-	Search  string `json:"search,omitempty" jsonschema:"case-insensitive substring of the pattern"`
+	Search  string `json:"search,omitempty" jsonschema:"case-insensitive substring of the pattern or of the comment"`
 	Action  string `json:"action,omitempty" jsonschema:"only rules with this action: block, bypass, spoof or redirect"`
 	Enabled *bool  `json:"enabled,omitempty" jsonschema:"only enabled (true) or disabled (false) rules"`
 	PageRequest
@@ -78,12 +79,12 @@ func (s *Service) ListCustomRules(ctx context.Context, r ListRulesRequest) (Page
 	}
 	out := []RuleItem{}
 	for _, rl := range rules {
-		it := RuleItem{Pattern: rl.PK, Action: actionOf(rl.Action), Folder: int(rl.Group), Order: int(rl.Order)}
+		it := RuleItem{Pattern: rl.PK, Action: actionOf(rl.Action), Folder: int(rl.Group), Order: int(rl.Order), Comment: rl.Comment}
 		switch {
 		case r.Folder != nil && it.Folder != *r.Folder,
 			want >= 0 && it.Action.Do != want,
 			r.Enabled != nil && it.Action.Enabled != *r.Enabled,
-			!contains(it.Pattern, r.Search):
+			!contains(it.Pattern, r.Search) && !contains(it.Comment, r.Search):
 			continue
 		}
 		out = append(out, it)

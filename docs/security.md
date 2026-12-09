@@ -102,11 +102,11 @@ account then:
 model that asked for the preview, and that model can confirm on its own. It
 stops a deletion made in a single call and gives the MCP client a preview to
 show, but it is not a human approval. A model can be steered by text it
-reads: account data such as rule patterns, endpoint names or queried domains
-in the query log can carry instructions. The only human gate is the MCP
-client's own approval of tool calls; keep it on for write and destructive
-tools, and keep `CONTROLD_ENABLE_DESTRUCTIVE` off unless deletions are
-needed. A WRITE token used by ctrld-ai should belong to an account, or an
+reads: account data such as rule patterns and comments, endpoint names or
+queried domains in the query log can carry instructions. The only human gate
+is the MCP client's own approval of tool calls; keep it on for write and
+destructive tools, and keep `CONTROLD_ENABLE_DESTRUCTIVE` off unless
+deletions are needed. A WRITE token used by ctrld-ai should belong to an account, or an
 organization scope, where such changes are acceptable.
 
 ## Tool output

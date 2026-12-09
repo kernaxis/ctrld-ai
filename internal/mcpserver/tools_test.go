@@ -260,6 +260,7 @@ func TestReadTools(t *testing.T) {
 		{map[string]any{"folder": 42}, "*.example.net"},
 		{map[string]any{"folder": 0}, "example.com"},
 		{map[string]any{"search": "NET"}, "*.example.net"},
+		{map[string]any{"search": "tv app"}, "*.example.net"},
 	} {
 		tc.args["profile"] = "prof0001"
 		call(t, cs, "list_custom_rules", tc.args, &rules)

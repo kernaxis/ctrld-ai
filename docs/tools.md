@@ -43,7 +43,7 @@ enabled on top (see [configuration](configuration.md#control-d-tokens-and-write-
 | `list_profile_filters` | `profile`, `include_disabled`, `search`, paging | Native and third-party filters (`source`), enabled ones by default, with the selected level. |
 | `list_profile_services` | `profile`, `search`, `category`, paging | Services the profile has a rule for, with the action. |
 | `list_rule_folders` | `profile` | Custom-rule folders with ID, state and rule count. The root is folder `0`. |
-| `list_custom_rules` | `profile`, `folder`, `search`, `action`, `enabled`, paging | Custom rules across folders: pattern, action, folder, order. |
+| `list_custom_rules` | `profile`, `folder`, `search`, `action`, `enabled`, paging | Custom rules across folders: pattern, action, folder, order and comment. `search` matches the pattern or the comment. |
 | `list_endpoints` | `search`, `profile`, paging | Endpoints with enforced profiles, analytics level, parent and client count. |
 | `get_endpoint` | `endpoint` | One endpoint with resolver addresses (DoH, DoT, IPv4, IPv6) and its latest known source addresses (at most 50). |
 | `search_services` | `query` and/or `category`, `profile`, paging | Service catalog matches; with `profile`, each match shows that profile's rule. |
