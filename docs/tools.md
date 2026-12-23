@@ -189,7 +189,19 @@ Listed when `CONTROLD_ENABLE_DESTRUCTIVE=true` as well.
 | `delete_profile` | `profile` | A profile. Refused, without a token, while an endpoint enforces it. The token expires when the profile's counts or update time change. |
 | `delete_endpoint` | `endpoint` | An endpoint: devices using its resolvers stop resolving through Control D, and its resolver addresses are lost. |
 
-Each takes two calls:
+Each deletion is confirmed in one of two ways.
+
+**The client asks its user.** When the client speaks protocol `2026-07-28`
+and supports form elicitation, one tool call is enough: ctrld-ai answers with
+an input request (multi-round-trip requests), the client shows the user what
+will be deleted and a checkbox, and calls again with the answer. Only an
+accepted answer with the box checked deletes; anything else returns
+`deleted: false` with a note. A `confirmation_token` from the model is
+ignored. The state echoed by the client is signed like a token: it is
+refused if the previewed state changed while the user was asked, if it
+expired (5 minutes) or if the server restarted.
+
+**Two calls with a token**, for other clients:
 
 1. Without `confirmation_token`, nothing is deleted. The result holds the
    `preview`, read from Control D, a `confirmation_token` and its

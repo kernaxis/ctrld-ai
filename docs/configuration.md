@@ -100,11 +100,11 @@ That check is the only read made with the WRITE token: its HTTP client
 otherwise refuses `GET` and `HEAD`, and the READ client refuses every other
 method.
 
-`get_server_info` reports both settings. Destructive confirmations are
-signed with a key generated at startup and valid for 5 minutes: a restart
-invalidates pending confirmations, and behind a load balancer the
-confirmation must reach the replica that issued the preview (or run a single
-replica). See [security](security.md#writes-and-confirmation).
+`get_server_info` reports both settings. Destructive confirmations (the
+confirmation token, or the state of a user confirmation) are signed with a
+key generated at startup and valid for 5 minutes: a restart invalidates
+pending confirmations, and behind a load balancer the confirmation must
+reach the replica that issued the preview (or run a single replica). See [security](security.md#writes-and-confirmation).
 
 ## Analytics and DNS verdicts
 

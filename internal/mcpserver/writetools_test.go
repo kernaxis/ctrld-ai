@@ -6,6 +6,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -27,6 +28,11 @@ var (
 // startWriteTools serves the tools with the real Management clients against
 // the fake API, writes enabled and destructive operations as asked.
 func startWriteTools(t *testing.T, destructive bool) (*mcp.ClientSession, *fakeManagement) {
+	t.Helper()
+	return startWriteToolsWith(t, destructive, nil)
+}
+
+func startWriteToolsWith(t *testing.T, destructive bool, client *mcp.ClientOptions) (*mcp.ClientSession, *fakeManagement) {
 	t.Helper()
 	fake := &fakeManagement{status: map[string]int{}}
 	srv := httptest.NewServer(fake)
@@ -55,7 +61,7 @@ func startWriteTools(t *testing.T, destructive bool) (*mcp.ClientSession, *fakeM
 		Tools:  tools.New(reader, src),
 		Health: map[string]func() upstream.HealthSnapshot{"management": reader.Health, "management_write": writer.Health},
 	})
-	return connect(t, endpoint, http.Header{"Authorization": {"Bearer " + token}}), fake
+	return connectWith(t, endpoint, http.Header{"Authorization": {"Bearer " + token}}, client), fake
 }
 
 func listTools(t *testing.T, cs *mcp.ClientSession) map[string]*mcp.Tool {
@@ -157,5 +163,60 @@ func TestWriteToolsOverMCP(t *testing.T) {
 	}
 	if w := fake.recordedWrites(); len(w) != 3 || !strings.HasPrefix(w[2], "PUT /profiles/prof0001/default") {
 		t.Fatalf("writes = %v", w)
+	}
+}
+
+// A client that can ask its user (multi-round-trip elicitation) gets the
+// question in place of a token: one tool call, deleted only on the person's
+// accepted answer.
+func TestDestructiveUserConfirmation(t *testing.T) {
+	var (
+		mu      sync.Mutex
+		asked   []string
+		action  string
+		confirm bool
+	)
+	answer := func(a string, c bool) {
+		mu.Lock()
+		defer mu.Unlock()
+		action, confirm = a, c
+	}
+	cs, fake := startWriteToolsWith(t, true, &mcp.ClientOptions{
+		ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
+			mu.Lock()
+			defer mu.Unlock()
+			asked = append(asked, req.Params.Message)
+			if action != "accept" {
+				return &mcp.ElicitResult{Action: action}, nil
+			}
+			return &mcp.ElicitResult{Action: action, Content: map[string]any{"confirm": confirm}}, nil
+		},
+	})
+	args := map[string]any{"profile": "prof0001", "patterns": []string{"example.com"}}
+	for _, tc := range []struct {
+		action  string
+		confirm bool
+	}{{"decline", false}, {"cancel", false}, {"accept", false}} {
+		answer(tc.action, tc.confirm)
+		var r tools.DeleteResult[tools.RulesPreview]
+		res := call(t, cs, "delete_custom_rules", args, &r)
+		if res.IsError || r.Deleted || r.ConfirmationToken != "" || len(r.Notes) == 0 || len(fake.recordedWrites()) != 0 {
+			t.Fatalf("%s/%v: %s %+v, writes %v", tc.action, tc.confirm, errorText(res), r, fake.recordedWrites())
+		}
+	}
+
+	answer("accept", true)
+	var done tools.DeleteResult[tools.RulesPreview]
+	res := call(t, cs, "delete_custom_rules", args, &done)
+	if res.IsError || !done.Deleted || done.ConfirmationToken != "" {
+		t.Fatalf("accepted: %s %+v", errorText(res), done)
+	}
+	if w := fake.recordedWrites(); len(w) != 1 || w[0] != "DELETE /profiles/prof0001/rules/example.com Bearer "+writeTokenValue {
+		t.Fatalf("writes = %v", w)
+	}
+	mu.Lock()
+	defer mu.Unlock()
+	if len(asked) != 4 || !strings.Contains(asked[0], "example.com") || !strings.Contains(asked[0], "cannot be undone") {
+		t.Fatalf("asked = %q", asked)
 	}
 }

@@ -28,10 +28,76 @@ func addTool[In, Out any](s *mcp.Server, ann *mcp.ToolAnnotations, name, title, 
 		})
 }
 
+// addDestructive registers a deletion tool. When the client can ask its user
+// (protocol 2026-07-28 multi-round-trip requests with form elicitation), the
+// deletion is confirmed by the person, and the confirmation_token is not
+// used; otherwise the two-step token flow applies.
+func addDestructive[In, P any](s *mcp.Server, name, title, description string, h func(context.Context, In) (tools.DeleteResult[P], error)) {
+	mcp.AddTool(s, &mcp.Tool{Name: name, Title: title, Description: description, Annotations: destructiveAnnotations()},
+		func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, tools.DeleteResult[P], error) {
+			var none tools.DeleteResult[P]
+			if canAskUser(req) {
+				ctx = tools.WithHumanConfirmation(ctx, humanAnswer(req))
+			}
+			out, err := h(ctx, in)
+			if err != nil || out.Prompt == nil {
+				return nil, out, err
+			}
+			return &mcp.CallToolResult{
+				InputRequests: mcp.InputRequestMap{confirmInput: &mcp.ElicitParams{
+					Mode:            "form",
+					Message:         out.Prompt.Message,
+					RequestedSchema: confirmSchema,
+				}},
+				RequestState: out.Prompt.State,
+			}, none, nil
+		})
+}
+
+// multiRoundTripProtocol is the first protocol version with multi-round-trip
+// requests (SEP-2322), which elicitation needs on a stateless server.
+const multiRoundTripProtocol = "2026-07-28"
+
+// confirmInput is the ID of the confirmation input request.
+const confirmInput = "confirm_deletion"
+
+var confirmSchema = map[string]any{
+	"type": "object",
+	"properties": map[string]any{
+		"confirm": map[string]any{"type": "boolean", "title": "Delete", "description": "Check to delete; this cannot be undone."},
+	},
+	"required": []string{"confirm"},
+}
+
+// canAskUser reports whether the client of req can ask its user: a protocol
+// with multi-round-trip requests and form elicitation (both form and url
+// absent means form, for compatibility).
+func canAskUser(req *mcp.CallToolRequest) bool {
+	if req.ProtocolVersion() < multiRoundTripProtocol {
+		return false
+	}
+	caps := req.ClientCapabilities()
+	if caps == nil || caps.Elicitation == nil {
+		return false
+	}
+	return caps.Elicitation.Form != nil || caps.Elicitation.URL == nil
+}
+
+// humanAnswer reads the person's answer from a retried call. Anything but an
+// accepted form with confirm checked is a refusal.
+func humanAnswer(req *mcp.CallToolRequest) tools.HumanConfirmation {
+	h := tools.HumanConfirmation{State: req.Params.RequestState}
+	if r, ok := req.Params.InputResponses[confirmInput].(*mcp.ElicitResult); ok && r.Action == "accept" {
+		h.Accepted = r.Content["confirm"] == true
+	}
+	return h
+}
+
 const (
 	writeNote = " Changes take effect on the Control D resolvers immediately. The result shows the state before and the state read back after;" +
 		" with dry_run it shows the expected state and changes nothing. If the result says the change was sent, do not repeat the call."
-	confirmNote = " Two steps: called without confirmation_token, it deletes nothing and returns a preview and a token valid for 5 minutes;" +
+	confirmNote = " Confirmed before anything is deleted: if the MCP client can ask its user (elicitation), the user is asked to confirm and the result says whether it was deleted." +
+		" Otherwise two steps: called without confirmation_token, it deletes nothing and returns a preview and a token valid for 5 minutes;" +
 		" show the preview to the user and call again with the same arguments and the token to delete. This cannot be undone."
 )
 
@@ -81,16 +147,16 @@ func registerWriteTools(s *mcp.Server, t *tools.Service) {
 	if !t.HasDestructive() {
 		return
 	}
-	addTool(s, destructiveAnnotations(), "delete_custom_rules", "Delete custom rules",
+	addDestructive(s, "delete_custom_rules", "Delete custom rules",
 		"Delete up to 50 custom rules of a profile."+confirmNote,
 		t.DeleteCustomRules)
-	addTool(s, destructiveAnnotations(), "delete_rule_folder", "Delete a rule folder",
+	addDestructive(s, "delete_rule_folder", "Delete a rule folder",
 		"Delete a custom-rule folder and every rule in it."+confirmNote,
 		t.DeleteRuleFolder)
-	addTool(s, destructiveAnnotations(), "delete_profile", "Delete a profile",
+	addDestructive(s, "delete_profile", "Delete a profile",
 		"Delete a profile. Refused while an endpoint enforces it."+confirmNote,
 		t.DeleteProfile)
-	addTool(s, destructiveAnnotations(), "delete_endpoint", "Delete an endpoint",
+	addDestructive(s, "delete_endpoint", "Delete an endpoint",
 		"Delete an endpoint: every device using its resolvers stops resolving through Control D, and its resolver addresses are lost."+confirmNote,
 		t.DeleteEndpoint)
 }

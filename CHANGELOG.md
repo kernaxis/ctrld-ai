@@ -18,7 +18,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Destructive tools, when `CONTROLD_ENABLE_DESTRUCTIVE=true` as well:
   `delete_custom_rules`, `delete_rule_folder`, `delete_profile` and
   `delete_endpoint`, each confirmed with a preview and a short-lived
-  confirmation token.
+  confirmation token, or, when the client supports elicitation over
+  multi-round-trip requests (protocol `2026-07-28`), by asking the user.
 
 - Multi-architecture container image (`linux/amd64`, `linux/arm64`) on
   distroless, non-root, read-only-compatible, with SBOM and provenance,

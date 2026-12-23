@@ -912,3 +912,55 @@ func (f *failSecondDelete) DeleteRule(ctx context.Context, p, h string) error {
 	}
 	return f.fakeAccount.DeleteRule(ctx, p, h)
 }
+
+// With a client that asks its user, only the person's answer deletes: the
+// model's confirmation_token is ignored, a refusal deletes nothing and a
+// change between the question and the answer refuses the deletion.
+func TestHumanConfirmation(t *testing.T) {
+	f := newFakeAccount()
+	s := newWriteService(f, true)
+	req := DeleteRulesRequest{ProfileRequest: ProfileRequest{"Home"}, Patterns: []string{"ads.example"}}
+	ask := WithHumanConfirmation(ctx, HumanConfirmation{})
+
+	first, err := s.DeleteCustomRules(ask, req)
+	if err != nil || first.Prompt == nil || first.Prompt.State == "" || first.ConfirmationToken != "" || first.Deleted {
+		t.Fatalf("first round = %+v, %v", first, err)
+	}
+	if !strings.Contains(first.Prompt.Message, "ads.example (block)") || !strings.Contains(first.Prompt.Message, "Home") {
+		t.Errorf("message = %q", first.Prompt.Message)
+	}
+	state := first.Prompt.State
+
+	// A token from the model does not skip the question.
+	tokenOnly := req
+	tokenOnly.ConfirmationToken = state
+	again, err := s.DeleteCustomRules(ask, tokenOnly)
+	if err != nil || again.Prompt == nil || again.Deleted || len(again.Notes) != 1 {
+		t.Fatalf("token in human mode = %+v, %v", again, err)
+	}
+
+	declined, err := s.DeleteCustomRules(WithHumanConfirmation(ctx, HumanConfirmation{State: state}), req)
+	if err != nil || declined.Deleted || declined.Prompt != nil || len(declined.Notes) != 1 {
+		t.Fatalf("declined = %+v, %v", declined, err)
+	}
+	if _, err := s.DeleteCustomRules(WithHumanConfirmation(ctx, HumanConfirmation{State: "v1.forged.state", Accepted: true}), req); !errors.Is(err, ErrConfirmation) {
+		t.Errorf("forged state: %v", err)
+	}
+	// The rule changes while the person reads the question.
+	f.rules["p1"][0].Action.Status = 0
+	if _, err := s.DeleteCustomRules(WithHumanConfirmation(ctx, HumanConfirmation{State: state, Accepted: true}), req); !errors.Is(err, ErrConfirmation) {
+		t.Errorf("changed state: %v", err)
+	}
+	if len(f.recorded()) != 0 {
+		t.Fatalf("writes before an accepted answer: %v", f.recorded())
+	}
+
+	first, err = s.DeleteCustomRules(ask, req)
+	if err != nil || first.Prompt == nil {
+		t.Fatal(first, err)
+	}
+	done, err := s.DeleteCustomRules(WithHumanConfirmation(ctx, HumanConfirmation{State: first.Prompt.State, Accepted: true}), req)
+	if err != nil || !done.Deleted || len(f.recorded()) != 1 {
+		t.Fatalf("accepted = %+v, %v, writes %v", done, err, f.recorded())
+	}
+}

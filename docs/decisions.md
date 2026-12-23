@@ -74,20 +74,24 @@ with less precision, when the source is disabled or stops working.
 **Decision.** The Streamable HTTP endpoint runs in stateless mode with JSON
 responses: no `Mcp-Session-Id`, no server-to-client requests.
 
-**Context.** Stateful sessions allow elicitation and sampling, but tie a client
-to one server process. Some MCP clients do not support elicitation anyway
-(ChatGPT, in the maintainer's experience).
+**Context.** Stateful sessions allow server-to-client elicitation and
+sampling, but tie a client to one server process. Protocol `2026-07-28` adds
+multi-round-trip requests (SEP-2322): a tool answers with an input request and
+an opaque state, and the client calls again with the answer, each call a
+separate stateless request. ChatGPT supports them (observed with protocol
+`2026-07-28`).
 
 **Rationale.** Every request is self-contained, so the server can restart or
 scale without breaking clients, and reverse proxies need no SSE settings. No
 planned feature requires a server-to-client request.
 
-**Consequences.** Tools must not rely on elicitation or sampling. Confirmation
-of destructive operations uses a two-step pattern instead: a first call
-returns a preview and a short-lived confirmation token bound to the
-arguments, and a second call with that token performs the change. Switching
-to stateful mode later is a transport option plus session affinity behind
-load balancers.
+**Consequences.** Tools use elicitation only through multi-round-trip
+requests, and only when the client declares it: destructive tools then ask
+the user. For other clients, confirmation uses a two-step pattern: a first
+call returns a preview and a short-lived confirmation token bound to the
+arguments, and a second call with that token performs the change. Server-to-
+client elicitation for older protocol versions would need stateful mode, a
+transport option plus session affinity behind load balancers.
 
 ## The image is distroless and checks its own health
 

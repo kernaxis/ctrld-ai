@@ -104,6 +104,9 @@ func callLogger(logger *slog.Logger) mcp.Middleware {
 			if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok {
 				level = slog.LevelInfo
 				attrs = append(attrs, slog.String("tool", p.Name))
+				if r, ok := req.(*mcp.CallToolRequest); ok {
+					attrs = append(attrs, slog.String("protocol", r.ProtocolVersion()))
+				}
 			}
 			switch {
 			case err != nil:
@@ -112,6 +115,8 @@ func callLogger(logger *slog.Logger) mcp.Middleware {
 			case isToolError(res):
 				level = slog.LevelWarn
 				attrs = append(attrs, slog.String("outcome", "tool_error"))
+			case needsInput(res):
+				attrs = append(attrs, slog.String("outcome", "input_required"))
 			default:
 				attrs = append(attrs, slog.String("outcome", "ok"))
 			}
@@ -124,4 +129,9 @@ func callLogger(logger *slog.Logger) mcp.Middleware {
 func isToolError(res mcp.Result) bool {
 	r, ok := res.(*mcp.CallToolResult)
 	return ok && r != nil && r.IsError
+}
+
+func needsInput(res mcp.Result) bool {
+	r, ok := res.(*mcp.CallToolResult)
+	return ok && r != nil && r.NeedsInput()
 }

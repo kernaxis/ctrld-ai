@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"context"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
@@ -27,9 +28,11 @@ const confirmationTTL = 5 * time.Minute
 // random per process, so a restart invalidates every outstanding token and
 // several replicas do not accept each other's tokens.
 //
-// The token goes back to the same model that asked for the preview. It
-// prevents a one-shot destructive call and gives MCP clients a preview to
-// show; it is not a human approval (see docs/security.md).
+// Without elicitation the token goes back to the same model that asked for
+// the preview: it prevents a one-shot destructive call and gives MCP clients
+// a preview to show, but it is not a human approval. With elicitation it is
+// the request state the client echoes back with the person's answer (see
+// HumanConfirmation and docs/security.md).
 type confirmer struct {
 	key [32]byte
 	ttl time.Duration
@@ -104,4 +107,37 @@ func (c *confirmer) mac(tool string, args, fingerprint any, exp time.Time) ([]by
 		m.Write(part)
 	}
 	return m.Sum(nil), nil
+}
+
+// HumanConfirmation is the answer of the person using the MCP client to a
+// destructive call, asked by the client itself (MCP elicitation over
+// multi-round-trip requests). The model neither sees the request state nor
+// gives the answer. The mcpserver package sets it only for clients that can
+// ask; the others use the confirmation_token.
+type HumanConfirmation struct {
+	// State is the request state the client echoes back; empty on the first
+	// round, which only asks.
+	State string
+	// Accepted is true when the person confirmed the deletion.
+	Accepted bool
+}
+
+type humanConfirmationKey struct{}
+
+// WithHumanConfirmation marks ctx as coming from a client that asks the
+// person to confirm destructive calls.
+func WithHumanConfirmation(ctx context.Context, h HumanConfirmation) context.Context {
+	return context.WithValue(ctx, humanConfirmationKey{}, h)
+}
+
+func humanConfirmation(ctx context.Context) (HumanConfirmation, bool) {
+	h, ok := ctx.Value(humanConfirmationKey{}).(HumanConfirmation)
+	return h, ok
+}
+
+// ConfirmPrompt asks the client to have the person confirm a deletion: the
+// message to show and the state to echo back with the answer.
+type ConfirmPrompt struct {
+	Message string
+	State   string
 }

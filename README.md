@@ -11,7 +11,7 @@ ctrld-ai is not affiliated with Control D.
 > filters, services, custom rules, endpoints, the service catalog, DNS
 > analytics, and policy diagnostics ("why is this domain blocked?"). Write
 > tools (rules, folders, filters, services, default rule, options, profiles,
-> endpoints) and two-step deletions are implemented but not yet verified
+> endpoints) and confirmed deletions are implemented but not yet verified
 > against the live API. See the [roadmap](docs/roadmap.md).
 
 ## Design goals
