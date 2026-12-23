@@ -69,6 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Build with Go 1.26.12, which fixes GO-2026-7051 and GO-2026-7052 in
+  `net/http`.
 - A redirect default rule was reported as unset by `get_profile_settings`,
   the diagnostics and `set_default_rule`'s read-back: Control D's default-rule
   endpoint omits it, so the profile summary is used instead.
