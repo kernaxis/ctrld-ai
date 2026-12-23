@@ -101,8 +101,11 @@ account then:
   multi-round-trip requests (protocol `2026-07-28`), the client asks its
   user instead, and the same signed value travels as the request state that
   the client echoes back with the answer. Neither reaches the model, and a
-  `confirmation_token` from the model is ignored: only the user's accepted
-  answer deletes. The audit line records `confirmed_by` (`user` or `token`).
+  `confirmation_token` from the model is ignored: only the user's `accept`
+  answer deletes. The audit line records `confirmed_by` (`user` or `token`),
+  and each exchange is logged as `destructive confirmation` (see
+  [configuration](configuration.md#logging)), without the content the
+  client returned.
 
 **What the confirmation does not do.** Without elicitation, the token is
 returned to the same model that asked for the preview, and that model can

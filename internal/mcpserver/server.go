@@ -48,7 +48,7 @@ func NewServer(cfg *config.Config, build BuildInfo, up Upstreams, logger *slog.L
 	if up.Tools != nil {
 		registerReadTools(s, up.Tools)
 		registerDiagnosticTools(s, up.Tools)
-		registerWriteTools(s, up.Tools)
+		registerWriteTools(s, up.Tools, logger)
 	}
 	return s
 }
@@ -131,7 +131,9 @@ func isToolError(res mcp.Result) bool {
 	return ok && r != nil && r.IsError
 }
 
+// needsInput reports an input-required tool result. NeedsInput cannot be
+// used here: the SDK sets the result type after the middlewares run.
 func needsInput(res mcp.Result) bool {
 	r, ok := res.(*mcp.CallToolResult)
-	return ok && r != nil && r.NeedsInput()
+	return ok && r != nil && (r.InputRequests != nil || r.RequestState != "")
 }

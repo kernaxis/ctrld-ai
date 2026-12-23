@@ -120,6 +120,9 @@ type HumanConfirmation struct {
 	State string
 	// Accepted is true when the person confirmed the deletion.
 	Accepted bool
+	// Answer names what came back, for the logs (accept, decline, cancel,
+	// missing...); it does not decide anything.
+	Answer string
 }
 
 type humanConfirmationKey struct{}

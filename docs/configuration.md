@@ -159,9 +159,26 @@ response size, `duration_ms`, `client_ip` and `peer_addr`. Health probes are
 logged at `debug` only.
 
 Each MCP request is logged once more as `mcp request`, with the JSON-RPC
-method, the tool name for tool calls, `outcome` (`ok`, `tool_error` or
-`protocol_error`), `request_id` and `client_ip`. Tool calls are logged at
-`info`, other methods at `debug`. Tool arguments are never logged.
+method, the tool name for tool calls, the `protocol` version of the call,
+`outcome` (`ok`, `input_required`, `tool_error` or `protocol_error`),
+`request_id` and `client_ip`. Tool calls are logged at `info`, other methods
+at `debug`. Tool arguments are never logged.
+
+Each call to a destructive tool is also logged at `info` as `destructive
+confirmation`, to debug a client that does not show the confirmation:
+
+| Field | Values |
+|-------|--------|
+| `tool`, `request_id` | the tool, and the correlation ID of the call |
+| `protocol`, `client` | protocol version and client name/version, as the call declares them |
+| `elicitation` | what the client declares: `form`, `url`, `form,url`, `form (implicit)` or `none` |
+| `round` | `ask` (first call, the user is asked), `answer` (the client calls again with the answer) or `token` (client without elicitation) |
+| `answer` | on `answer`: `accept`, `decline`, `cancel`, `missing` (no response under the expected ID), `unexpected_type` or `other:<action>` |
+| `input_responses`, `input_response_ids`, `content_fields` | on `answer`: how many responses came back, under which IDs, and the names of the confirmation's content fields; never their values |
+| `result` | `input_required`, `deleted`, `not_deleted`, `token_issued` or `error` (with `error`) |
+
+A declined confirmation is also logged as `control d deletion declined`
+with the same `answer`; a deletion as `control d write` with `confirmed_by`.
 
 Rejected authentication is logged at `warn` as `authentication rejected`,
 with the reason, `request_id` and `client_ip`, never the token.

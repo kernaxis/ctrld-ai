@@ -74,7 +74,7 @@ func humanStep[T any](ctx context.Context, s *Service, tool string, h HumanConfi
 		return res, err
 	}
 	if !h.Accepted {
-		s.log.LogAttrs(ctx, slog.LevelInfo, "control d deletion declined", append(attrs, slog.String("tool", tool))...)
+		s.log.LogAttrs(ctx, slog.LevelInfo, "control d deletion declined", append(attrs, slog.String("tool", tool), slog.String("answer", h.Answer))...)
 		res.Notes = append(res.Notes, "the user did not confirm: nothing was deleted; do not retry unless the user asks again")
 		return res, nil
 	}
