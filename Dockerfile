@@ -1,7 +1,7 @@
 # The build stage runs on the builder's native platform and cross-compiles
 # (CGO is disabled), so only the final stage is per target platform and no
 # emulation is needed to build.
-FROM --platform=$BUILDPLATFORM golang:1.26.12-alpine@sha256:4d2cf55d41880773be5cf6ad35fbdd53d3555d44e476a7892594482eac973bbe AS build
+FROM --platform=$BUILDPLATFORM golang:1.27.4-alpine@sha256:70bd7ddea8b6cbe5d6943cde279d6b67feb10cc924fb9100d1d8757c1575b280 AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 # proxy_ca is an optional build secret for builders behind a TLS-intercepting
