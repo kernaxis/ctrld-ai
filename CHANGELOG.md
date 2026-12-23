@@ -71,6 +71,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Build with Go 1.26.12, which fixes GO-2026-7051 and GO-2026-7052 in
   `net/http`.
+- ChatGPT showed no confirmation for deletions and the call ended as
+  declined: the form asked for a required boolean, which ChatGPT does not
+  display. The form now has no fields and the `accept` action alone
+  confirms. Tool calls that ask for input are logged with outcome
+  `input_required` (they were logged as `ok`), and each destructive call
+  logs a `destructive confirmation` line describing the exchange.
 - A redirect default rule was reported as unset by `get_profile_settings`,
   the diagnostics and `set_default_rule`'s read-back: Control D's default-rule
   endpoint omits it, so the profile summary is used instead.

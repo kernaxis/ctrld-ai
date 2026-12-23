@@ -194,9 +194,10 @@ Each deletion is confirmed in one of two ways.
 **The client asks its user.** When the client speaks protocol `2026-07-28`
 and supports form elicitation, one tool call is enough: ctrld-ai answers with
 an input request (multi-round-trip requests), the client shows the user what
-will be deleted and a checkbox, and calls again with the answer. Only an
-accepted answer with the box checked deletes; anything else returns
-`deleted: false` with a note. A `confirmation_token` from the model is
+will be deleted, and calls again with the answer. The form has no fields:
+ChatGPT shows it as an allow / refuse dialog, and shows nothing for a form
+with fields. Only an `accept` answer deletes; `decline`, `cancel` or a
+missing answer return `deleted: false` with a note. A `confirmation_token` from the model is
 ignored. The state echoed by the client is signed like a token: it is
 refused if the previewed state changed while the user was asked, if it
 expired (5 minutes) or if the server restarted.

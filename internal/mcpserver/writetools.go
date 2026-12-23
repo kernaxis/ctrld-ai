@@ -2,9 +2,13 @@ package mcpserver
 
 import (
 	"context"
+	"log/slog"
+	"slices"
+	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/kernaxis/ctrld-ai/internal/httpserver"
 	"github.com/kernaxis/ctrld-ai/internal/tools"
 )
 
@@ -31,19 +35,47 @@ func addTool[In, Out any](s *mcp.Server, ann *mcp.ToolAnnotations, name, title, 
 // addDestructive registers a deletion tool. When the client can ask its user
 // (protocol 2026-07-28 multi-round-trip requests with form elicitation), the
 // deletion is confirmed by the person, and the confirmation_token is not
-// used; otherwise the two-step token flow applies.
-func addDestructive[In, P any](s *mcp.Server, name, title, description string, h func(context.Context, In) (tools.DeleteResult[P], error)) {
+// used; otherwise the two-step token flow applies. Each call logs one
+// "destructive confirmation" line describing the exchange, never the
+// content the client returned.
+func addDestructive[In, P any](s *mcp.Server, logger *slog.Logger, name, title, description string, h func(context.Context, In) (tools.DeleteResult[P], error)) {
 	mcp.AddTool(s, &mcp.Tool{Name: name, Title: title, Description: description, Annotations: destructiveAnnotations()},
 		func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, tools.DeleteResult[P], error) {
 			var none tools.DeleteResult[P]
-			if canAskUser(req) {
-				ctx = tools.WithHumanConfirmation(ctx, humanAnswer(req))
+			attrs := confirmationAttrs(ctx, req)
+			ask := canAskUser(req)
+			if ask {
+				h := humanAnswer(req)
+				ctx = tools.WithHumanConfirmation(ctx, h)
+				if h.State != "" {
+					attrs = append(attrs, slog.String("round", "answer"), slog.String("answer", h.Answer))
+					attrs = append(attrs, answerAttrs(req)...)
+				} else {
+					attrs = append(attrs, slog.String("round", "ask"))
+				}
+			} else {
+				attrs = append(attrs, slog.String("round", "token"))
 			}
 			out, err := h(ctx, in)
+			switch {
+			case err != nil:
+				attrs = append(attrs, slog.String("result", "error"), slog.String("error", err.Error()))
+			case out.Prompt != nil:
+				attrs = append(attrs, slog.String("result", "input_required"))
+			case out.Deleted:
+				attrs = append(attrs, slog.String("result", "deleted"))
+			case out.ConfirmationToken != "":
+				attrs = append(attrs, slog.String("result", "token_issued"))
+			default:
+				attrs = append(attrs, slog.String("result", "not_deleted"))
+			}
+			logger.LogAttrs(ctx, slog.LevelInfo, "destructive confirmation", append(attrs, slog.String("tool", name))...)
 			if err != nil || out.Prompt == nil {
 				return nil, out, err
 			}
 			return &mcp.CallToolResult{
+				// An empty array, not null, as other implementations send.
+				Content: []mcp.Content{},
 				InputRequests: mcp.InputRequestMap{confirmInput: &mcp.ElicitParams{
 					Mode:            "form",
 					Message:         out.Prompt.Message,
@@ -54,6 +86,55 @@ func addDestructive[In, P any](s *mcp.Server, name, title, description string, h
 		})
 }
 
+// confirmationAttrs describes what the client declared, for debugging an
+// exchange with a client that does not show the confirmation.
+func confirmationAttrs(ctx context.Context, req *mcp.CallToolRequest) []slog.Attr {
+	elicitation := "none"
+	if caps := req.ClientCapabilities(); caps != nil && caps.Elicitation != nil {
+		switch e := caps.Elicitation; {
+		case e.Form != nil && e.URL != nil:
+			elicitation = "form,url"
+		case e.Form != nil:
+			elicitation = "form"
+		case e.URL != nil:
+			elicitation = "url"
+		default:
+			elicitation = "form (implicit)"
+		}
+	}
+	client := ""
+	if info := req.ClientInfo(); info != nil {
+		client = info.Name + "/" + info.Version
+	}
+	return []slog.Attr{
+		slog.String("request_id", httpserver.RequestIDFromContext(ctx)),
+		slog.String("protocol", req.ProtocolVersion()),
+		slog.String("client", client),
+		slog.String("elicitation", elicitation),
+	}
+}
+
+// answerAttrs describes the input responses of a retried call: which IDs
+// came back and, for the confirmation, its action and the names of the
+// content fields. Values are never logged: a client may return any text.
+func answerAttrs(req *mcp.CallToolRequest) []slog.Attr {
+	ids := make([]string, 0, len(req.Params.InputResponses))
+	for id := range req.Params.InputResponses {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	attrs := []slog.Attr{slog.Int("input_responses", len(ids)), slog.String("input_response_ids", strings.Join(ids, ","))}
+	if r, ok := req.Params.InputResponses[confirmInput].(*mcp.ElicitResult); ok {
+		keys := make([]string, 0, len(r.Content))
+		for k := range r.Content {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		attrs = append(attrs, slog.String("content_fields", strings.Join(keys, ",")))
+	}
+	return attrs
+}
+
 // multiRoundTripProtocol is the first protocol version with multi-round-trip
 // requests (SEP-2322), which elicitation needs on a stateless server.
 const multiRoundTripProtocol = "2026-07-28"
@@ -61,12 +142,13 @@ const multiRoundTripProtocol = "2026-07-28"
 // confirmInput is the ID of the confirmation input request.
 const confirmInput = "confirm_deletion"
 
+// confirmSchema asks for nothing but the answer. ChatGPT shows a form
+// without fields as an allow / refuse dialog, and shows nothing for a
+// form with fields (observed with a required boolean): the action alone
+// carries the decision.
 var confirmSchema = map[string]any{
-	"type": "object",
-	"properties": map[string]any{
-		"confirm": map[string]any{"type": "boolean", "title": "Delete", "description": "Check to delete; this cannot be undone."},
-	},
-	"required": []string{"confirm"},
+	"type":       "object",
+	"properties": map[string]any{},
 }
 
 // canAskUser reports whether the client of req can ask its user: a protocol
@@ -83,12 +165,24 @@ func canAskUser(req *mcp.CallToolRequest) bool {
 	return caps.Elicitation.Form != nil || caps.Elicitation.URL == nil
 }
 
-// humanAnswer reads the person's answer from a retried call. Anything but an
-// accepted form with confirm checked is a refusal.
+// humanAnswer reads the person's answer from a retried call. Only the
+// action decides (accept: the user confirmed); a missing answer, or any
+// other action, is a refusal. Answer names it for the logs: accept,
+// decline, cancel, missing (no response under the expected ID),
+// unexpected_type, or "other:" and the action received.
 func humanAnswer(req *mcp.CallToolRequest) tools.HumanConfirmation {
-	h := tools.HumanConfirmation{State: req.Params.RequestState}
-	if r, ok := req.Params.InputResponses[confirmInput].(*mcp.ElicitResult); ok && r.Action == "accept" {
-		h.Accepted = r.Content["confirm"] == true
+	h := tools.HumanConfirmation{State: req.Params.RequestState, Answer: "missing"}
+	raw, present := req.Params.InputResponses[confirmInput]
+	r, ok := raw.(*mcp.ElicitResult)
+	switch {
+	case !present:
+	case !ok || r == nil:
+		h.Answer = "unexpected_type"
+	case r.Action == "accept", r.Action == "decline", r.Action == "cancel":
+		h.Answer = r.Action
+		h.Accepted = r.Action == "accept"
+	default:
+		h.Answer = "other:" + r.Action
 	}
 	return h
 }
@@ -103,7 +197,7 @@ const (
 
 // registerWriteTools adds the write tools, and the destructive ones when
 // enabled.
-func registerWriteTools(s *mcp.Server, t *tools.Service) {
+func registerWriteTools(s *mcp.Server, t *tools.Service, logger *slog.Logger) {
 	if !t.HasWrites() {
 		return
 	}
@@ -147,16 +241,16 @@ func registerWriteTools(s *mcp.Server, t *tools.Service) {
 	if !t.HasDestructive() {
 		return
 	}
-	addDestructive(s, "delete_custom_rules", "Delete custom rules",
+	addDestructive(s, logger, "delete_custom_rules", "Delete custom rules",
 		"Delete up to 50 custom rules of a profile."+confirmNote,
 		t.DeleteCustomRules)
-	addDestructive(s, "delete_rule_folder", "Delete a rule folder",
+	addDestructive(s, logger, "delete_rule_folder", "Delete a rule folder",
 		"Delete a custom-rule folder and every rule in it."+confirmNote,
 		t.DeleteRuleFolder)
-	addDestructive(s, "delete_profile", "Delete a profile",
+	addDestructive(s, logger, "delete_profile", "Delete a profile",
 		"Delete a profile. Refused while an endpoint enforces it."+confirmNote,
 		t.DeleteProfile)
-	addDestructive(s, "delete_endpoint", "Delete an endpoint",
+	addDestructive(s, logger, "delete_endpoint", "Delete an endpoint",
 		"Delete an endpoint: every device using its resolvers stops resolving through Control D, and its resolver addresses are lost."+confirmNote,
 		t.DeleteEndpoint)
 }

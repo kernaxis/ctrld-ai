@@ -2,6 +2,8 @@ package mcpserver_test
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -29,10 +31,11 @@ var (
 // the fake API, writes enabled and destructive operations as asked.
 func startWriteTools(t *testing.T, destructive bool) (*mcp.ClientSession, *fakeManagement) {
 	t.Helper()
-	return startWriteToolsWith(t, destructive, nil)
+	cs, fake, _ := startWriteToolsWith(t, destructive, nil)
+	return cs, fake
 }
 
-func startWriteToolsWith(t *testing.T, destructive bool, client *mcp.ClientOptions) (*mcp.ClientSession, *fakeManagement) {
+func startWriteToolsWith(t *testing.T, destructive bool, client *mcp.ClientOptions) (*mcp.ClientSession, *fakeManagement, *syncBuffer) {
 	t.Helper()
 	fake := &fakeManagement{status: map[string]int{}}
 	srv := httptest.NewServer(fake)
@@ -57,11 +60,11 @@ func startWriteToolsWith(t *testing.T, destructive bool, client *mcp.ClientOptio
 		}
 		src.Destructive = d
 	}
-	endpoint, _ := startStackWith(t, cfg, mcpserver.Upstreams{
+	endpoint, logs := startStackWith(t, cfg, mcpserver.Upstreams{
 		Tools:  tools.New(reader, src),
 		Health: map[string]func() upstream.HealthSnapshot{"management": reader.Health, "management_write": writer.Health},
 	})
-	return connectWith(t, endpoint, http.Header{"Authorization": {"Bearer " + token}}, client), fake
+	return connectWith(t, endpoint, http.Header{"Authorization": {"Bearer " + token}}, client), fake, logs
 }
 
 func listTools(t *testing.T, cs *mcp.ClientSession) map[string]*mcp.Tool {
@@ -167,45 +170,39 @@ func TestWriteToolsOverMCP(t *testing.T) {
 }
 
 // A client that can ask its user (multi-round-trip elicitation) gets the
-// question in place of a token: one tool call, deleted only on the person's
-// accepted answer.
+// question in place of a token: one tool call, deleted only when the person
+// accepts. The form has no fields, as ChatGPT shows only such forms, and the
+// action alone decides; every exchange is logged without content.
 func TestDestructiveUserConfirmation(t *testing.T) {
 	var (
-		mu      sync.Mutex
-		asked   []string
-		action  string
-		confirm bool
+		mu     sync.Mutex
+		asked  []*mcp.ElicitParams
+		action string
 	)
-	answer := func(a string, c bool) {
+	answer := func(a string) {
 		mu.Lock()
 		defer mu.Unlock()
-		action, confirm = a, c
+		action = a
 	}
-	cs, fake := startWriteToolsWith(t, true, &mcp.ClientOptions{
+	cs, fake, logs := startWriteToolsWith(t, true, &mcp.ClientOptions{
 		ElicitationHandler: func(_ context.Context, req *mcp.ElicitRequest) (*mcp.ElicitResult, error) {
 			mu.Lock()
 			defer mu.Unlock()
-			asked = append(asked, req.Params.Message)
-			if action != "accept" {
-				return &mcp.ElicitResult{Action: action}, nil
-			}
-			return &mcp.ElicitResult{Action: action, Content: map[string]any{"confirm": confirm}}, nil
+			asked = append(asked, req.Params)
+			return &mcp.ElicitResult{Action: action}, nil
 		},
 	})
 	args := map[string]any{"profile": "prof0001", "patterns": []string{"example.com"}}
-	for _, tc := range []struct {
-		action  string
-		confirm bool
-	}{{"decline", false}, {"cancel", false}, {"accept", false}} {
-		answer(tc.action, tc.confirm)
+	for _, a := range []string{"decline", "cancel"} {
+		answer(a)
 		var r tools.DeleteResult[tools.RulesPreview]
 		res := call(t, cs, "delete_custom_rules", args, &r)
 		if res.IsError || r.Deleted || r.ConfirmationToken != "" || len(r.Notes) == 0 || len(fake.recordedWrites()) != 0 {
-			t.Fatalf("%s/%v: %s %+v, writes %v", tc.action, tc.confirm, errorText(res), r, fake.recordedWrites())
+			t.Fatalf("%s: %s %+v, writes %v", a, errorText(res), r, fake.recordedWrites())
 		}
 	}
 
-	answer("accept", true)
+	answer("accept")
 	var done tools.DeleteResult[tools.RulesPreview]
 	res := call(t, cs, "delete_custom_rules", args, &done)
 	if res.IsError || !done.Deleted || done.ConfirmationToken != "" {
@@ -214,9 +211,45 @@ func TestDestructiveUserConfirmation(t *testing.T) {
 	if w := fake.recordedWrites(); len(w) != 1 || w[0] != "DELETE /profiles/prof0001/rules/example.com Bearer "+writeTokenValue {
 		t.Fatalf("writes = %v", w)
 	}
+
 	mu.Lock()
 	defer mu.Unlock()
-	if len(asked) != 4 || !strings.Contains(asked[0], "example.com") || !strings.Contains(asked[0], "cannot be undone") {
-		t.Fatalf("asked = %q", asked)
+	if len(asked) != 3 || !strings.Contains(asked[0].Message, "example.com") || !strings.Contains(asked[0].Message, "cannot be undone") {
+		t.Fatalf("asked = %+v", asked)
+	}
+	if schema, _ := asked[0].RequestedSchema.(map[string]any); schema == nil || len(schema["properties"].(map[string]any)) != 0 {
+		t.Fatalf("requested schema = %#v", asked[0].RequestedSchema)
+	}
+
+	// Each exchange is logged: the question, then the answer and what it did.
+	var rounds []string
+	questions := 0
+	for _, line := range strings.Split(logs.String(), "\n") {
+		var l map[string]any
+		if json.Unmarshal([]byte(line), &l) != nil {
+			continue
+		}
+		switch l["msg"] {
+		case "destructive confirmation":
+			if l["protocol"] == "" || l["elicitation"] != "form" || l["tool"] != "delete_custom_rules" {
+				t.Errorf("confirmation line = %v", l)
+			}
+			rounds = append(rounds, fmt.Sprint(l["round"], "/", l["answer"], "/", l["result"]))
+		case "mcp request":
+			if l["tool"] == "delete_custom_rules" && l["outcome"] == "input_required" {
+				questions++
+			}
+		}
+	}
+	want := []string{
+		"ask/<nil>/input_required", "answer/decline/not_deleted",
+		"ask/<nil>/input_required", "answer/cancel/not_deleted",
+		"ask/<nil>/input_required", "answer/accept/deleted",
+	}
+	if !slices.Equal(rounds, want) {
+		t.Fatalf("rounds = %q", rounds)
+	}
+	if questions != 3 {
+		t.Errorf("%d mcp request lines with outcome input_required, want 3", questions)
 	}
 }
