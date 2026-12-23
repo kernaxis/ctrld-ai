@@ -97,17 +97,26 @@ account then:
   random secret generated at startup. The deletion needs that token, and is
   refused if the arguments or the previewed state changed. A restart, or
   another replica, does not accept the token.
+- **User confirmation.** When the client supports elicitation over
+  multi-round-trip requests (protocol `2026-07-28`), the client asks its
+  user instead, and the same signed value travels as the request state that
+  the client echoes back with the answer. Neither reaches the model, and a
+  `confirmation_token` from the model is ignored: only the user's accepted
+  answer deletes. The audit line records `confirmed_by` (`user` or `token`).
 
-**What the confirmation does not do.** The token is returned to the same
-model that asked for the preview, and that model can confirm on its own. It
-stops a deletion made in a single call and gives the MCP client a preview to
-show, but it is not a human approval. A model can be steered by text it
-reads: account data such as rule patterns and comments, endpoint names or
-queried domains in the query log can carry instructions. The only human gate
-is the MCP client's own approval of tool calls; keep it on for write and
-destructive tools, and keep `CONTROLD_ENABLE_DESTRUCTIVE` off unless
-deletions are needed. A WRITE token used by ctrld-ai should belong to an account, or an
-organization scope, where such changes are acceptable.
+**What the confirmation does not do.** Without elicitation, the token is
+returned to the same model that asked for the preview, and that model can
+confirm on its own. It stops a deletion made in a single call and gives the
+MCP client a preview to show, but it is not a human approval. With
+elicitation, the approval is as good as the client that asks: ctrld-ai cannot
+tell a person's answer from a client that answers by itself. A model can be
+steered by text it reads: account data such as rule patterns and comments,
+endpoint names or queried domains in the query log can carry instructions.
+Writes that do not delete have no confirmation of their own: keep the MCP
+client's approval of tool calls on for write and destructive tools, and keep
+`CONTROLD_ENABLE_DESTRUCTIVE` off unless deletions are needed. A WRITE token
+used by ctrld-ai should belong to an account, or an organization scope, where
+such changes are acceptable.
 
 ## Tool output
 

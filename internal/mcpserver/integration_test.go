@@ -107,7 +107,12 @@ func (h headerTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 
 func connect(t *testing.T, endpoint string, header http.Header) *mcp.ClientSession {
 	t.Helper()
-	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1"}, nil)
+	return connectWith(t, endpoint, header, nil)
+}
+
+func connectWith(t *testing.T, endpoint string, header http.Header, opts *mcp.ClientOptions) *mcp.ClientSession {
+	t.Helper()
+	client := mcp.NewClient(&mcp.Implementation{Name: "test-client", Version: "1"}, opts)
 	transport := &mcp.StreamableClientTransport{
 		Endpoint:             endpoint,
 		HTTPClient:           &http.Client{Transport: headerTransport{header, http.DefaultTransport}},

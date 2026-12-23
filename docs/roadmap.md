@@ -49,9 +49,10 @@ These apply to every phase.
   (`httpserver.ClientIPFromContext` and `httpserver.ClientIPAttr`), never
   `http.Request.RemoteAddr` directly, so that a reverse proxy is never
   reported, and banned, as the client.
-- The transport is stateless: no tool may depend on elicitation or sampling.
-  Destructive operations are confirmed with a two-step preview and signed
-  confirmation token (see `docs/decisions.md`).
+- The transport is stateless: no tool may depend on server-to-client
+  requests. Destructive operations ask the user through multi-round-trip
+  elicitation when the client supports it, and otherwise use a two-step
+  preview and signed confirmation token (see `docs/decisions.md`).
 - Destructive operations require a dedicated opt-in on top of write enablement.
 - Secrets never appear in logs, MCP responses, metrics or health endpoints.
   DNS query data and tool arguments are not logged by default.

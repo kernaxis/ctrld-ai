@@ -18,6 +18,9 @@ type DeleteResult[T any] struct {
 	ExpiresAt         *time.Time `json:"expires_at,omitempty"`
 	Next              string     `json:"next,omitempty"`
 	Notes             []string   `json:"notes,omitempty"`
+	// Prompt, when set, asks the client to have the person confirm; the
+	// result itself is not returned then.
+	Prompt *ConfirmPrompt `json:"-"`
 }
 
 // ConfirmRequest is embedded by every destructive request.
@@ -28,9 +31,13 @@ type ConfirmRequest struct {
 const nextStep = "show the preview to the user; to delete, call this tool again with the same arguments and confirmation_token"
 
 // twoStep runs the preview or the confirmed deletion. args are the
-// resolved arguments and fingerprint the state the token is bound to.
-func twoStep[T any](ctx context.Context, s *Service, tool, token string, args, fingerprint any, preview T, del func() error, attrs []slog.Attr) (DeleteResult[T], error) {
+// resolved arguments and fingerprint the state the token is bound to;
+// summary describes the deletion to the person asked to confirm it.
+func twoStep[T any](ctx context.Context, s *Service, tool, token string, args, fingerprint any, preview T, summary string, del func() error, attrs []slog.Attr) (DeleteResult[T], error) {
 	res := DeleteResult[T]{Preview: preview}
+	if h, ok := humanConfirmation(ctx); ok {
+		return humanStep(ctx, s, tool, h, token, args, fingerprint, res, summary, del, attrs)
+	}
 	if strings.TrimSpace(token) == "" {
 		tok, exp, err := s.confirm.issue(tool, args, fingerprint)
 		if err != nil {
@@ -42,6 +49,39 @@ func twoStep[T any](ctx context.Context, s *Service, tool, token string, args, f
 	if err := s.confirm.check(token, tool, args, fingerprint); err != nil {
 		return res, err
 	}
+	return runDeletion(ctx, s, tool, res, del, append(attrs, slog.String("confirmed_by", "token")))
+}
+
+// humanStep confirms a deletion with the person using the MCP client. The
+// first round asks; the client calls again with the same arguments, the
+// state and the answer. A confirmation_token from the model is not enough
+// here: only the person's answer deletes.
+func humanStep[T any](ctx context.Context, s *Service, tool string, h HumanConfirmation, token string, args, fingerprint any, res DeleteResult[T], summary string, del func() error, attrs []slog.Attr) (DeleteResult[T], error) {
+	if strings.TrimSpace(token) != "" {
+		res.Notes = append(res.Notes, "confirmation_token is ignored: this MCP client asks the user to confirm")
+	}
+	if h.State == "" {
+		state, _, err := s.confirm.issue(tool, args, fingerprint)
+		if err != nil {
+			return res, err
+		}
+		res.Prompt = &ConfirmPrompt{Message: summary + " This cannot be undone.", State: state}
+		return res, nil
+	}
+	// The state is checked against the state read again now: a change since
+	// the person was asked refuses the deletion.
+	if err := s.confirm.check(h.State, tool, args, fingerprint); err != nil {
+		return res, err
+	}
+	if !h.Accepted {
+		s.log.LogAttrs(ctx, slog.LevelInfo, "control d deletion declined", append(attrs, slog.String("tool", tool))...)
+		res.Notes = append(res.Notes, "the user did not confirm: nothing was deleted; do not retry unless the user asks again")
+		return res, nil
+	}
+	return runDeletion(ctx, s, tool, res, del, append(attrs, slog.String("confirmed_by", "user")))
+}
+
+func runDeletion[T any](ctx context.Context, s *Service, tool string, res DeleteResult[T], del func() error, attrs []slog.Attr) (DeleteResult[T], error) {
 	err := del()
 	s.audit(ctx, tool, err, attrs)
 	if err != nil {
@@ -111,7 +151,12 @@ func (s *Service) DeleteCustomRules(ctx context.Context, r DeleteRulesRequest) (
 		}
 		return nil
 	}
-	res, err = twoStep(ctx, s, "delete_custom_rules", r.ConfirmationToken, args, rules, preview, del,
+	described := make([]string, len(rules))
+	for i, rl := range rules {
+		described[i] = fmt.Sprintf("%s (%s)", rl.Pattern, rl.Action.Label)
+	}
+	summary := fmt.Sprintf("Delete %d custom rule(s) from profile %s: %s.", len(rules), p.Name, strings.Join(described, ", "))
+	res, err = twoStep(ctx, s, "delete_custom_rules", r.ConfirmationToken, args, rules, preview, summary, del,
 		[]slog.Attr{slog.String("profile", p.PK), slog.Int("rules", len(rules))})
 	if err != nil || !res.Deleted {
 		return res, err
@@ -180,6 +225,7 @@ func (s *Service) DeleteRuleFolder(ctx context.Context, r DeleteFolderRequest) (
 		Folder Folder
 		Rules  []RuleState
 	}{preview.Folder, inside}, preview,
+		fmt.Sprintf("Delete folder %s (ID %d) of profile %s and the %d rule(s) in it.", g.Name, r.Folder, p.Name, len(inside)),
 		func() error { return s.d.DeleteFolder(ctx, p.PK, int64(r.Folder)) },
 		[]slog.Attr{slog.String("profile", p.PK), slog.Int("folder", r.Folder), slog.Int("rules", len(inside))})
 	if err == nil && !res.Deleted && len(inside) > 0 {
@@ -223,6 +269,7 @@ func (s *Service) DeleteProfile(ctx context.Context, r DeleteProfileRequest) (De
 	// configuration change that keeps them, and the token must then expire.
 	preview := ProfilePreview{Profile: profileSummary(p)}
 	return twoStep(ctx, s, "delete_profile", r.ConfirmationToken, p.PK, preview.Profile, preview,
+		fmt.Sprintf("Delete profile %s (%s) and its whole configuration.", p.Name, p.PK),
 		func() error { return s.d.DeleteProfile(ctx, p.PK) },
 		[]slog.Attr{slog.String("profile", p.PK)})
 }
@@ -254,6 +301,7 @@ func (s *Service) DeleteEndpoint(ctx context.Context, r DeleteEndpointRequest) (
 	// the endpoint and its policy.
 	fp := endpointState(d)
 	return twoStep(ctx, s, "delete_endpoint", r.ConfirmationToken, d.PK, fp, preview,
+		fmt.Sprintf("Delete endpoint %s (%s): %s.", d.Name, d.PK, preview.Warning),
 		func() error { return s.d.DeleteDevice(ctx, d.PK) },
 		[]slog.Attr{slog.String("endpoint", d.PK)})
 }
