@@ -1,4 +1,4 @@
-# Control D API study (P0)
+# Control D API notes
 
 This directory records what ctrld-ai relies on from Control D, and the evidence
 behind each claim. Control D states that its API "has no versioning, and things
@@ -8,7 +8,7 @@ can change at any time", so every contract here is dated and sourced.
   token, account type and pagination.
 - [Management API](management.md): `api.controld.com` conventions and behavior.
 - [Analytics API](analytics.md): regional Analytics hosts, discovery, query model.
-- [Open questions](open-questions.md): what is not settled yet and what it blocks.
+- [Open questions](open-questions.md): remaining API uncertainties.
 
 ## Classification
 
@@ -37,7 +37,7 @@ tolerate both.
 | `Fundryi/MCP-ControlD` @ `371f95a` (2026-11-27) | MCP server, TypeScript, MIT. Two-token model, write safety notes. |
 | Live read-only calls, 2026-12-04 | Personal account, READ token, GET only. Raw responses were not committed. |
 
-No code was copied from these implementations. Test fixtures will be synthetic,
+No code was copied from these implementations. Test fixtures are synthetic,
 built from the shapes recorded here, never copies of live responses.
 
 ## Key findings
@@ -68,9 +68,6 @@ built from the shapes recorded here, never copies of live responses.
    contradicts the documented "plain before wildcard" rule: the closest pattern
    wins (`*.example.com` beats `example.com` for `shop.example.com`). See
    [management](management.md#observed-custom-rule-matching).
-10. **Write path verified on a sandbox**: rule creation, status-only update,
-    folder deletion (rules included), endpoint and rule deletion. Changes reach
-    the resolver immediately; activity-log ingestion takes about one second.
 7. **Policy evidence.** Service and filter domain membership is not exposed by
    the Management API, so a configuration walk cannot prove a service or filter
    match. Two evidence sources can, both observed:
@@ -85,3 +82,9 @@ built from the shapes recorded here, never copies of live responses.
    Query logs exist only for endpoints with the "Full Analytics" level.
 9. **Organization-only Analytics.** `GET /v2/admin-action` returns `403`
    ("must be organization admin to use this call") on a personal account.
+10. **Observed writes.** Sandbox calls confirmed rule creation, status-only
+    update, folder deletion (including its rules), endpoint and rule deletion.
+    Resolver changes took effect immediately; observed activity-log ingestion
+    took about one second. See [write behavior](management.md#observed-write-behavior).
+    These observations verify upstream contracts, not exhaustive end-to-end
+    MCP write coverage.

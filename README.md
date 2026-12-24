@@ -11,8 +11,9 @@ ctrld-ai is not affiliated with Control D.
 > filters, services, custom rules, endpoints, the service catalog, DNS
 > analytics, and policy diagnostics ("why is this domain blocked?"). Write
 > tools (rules, folders, filters, services, default rule, options, profiles,
-> endpoints) and confirmed deletions are implemented but not yet verified
-> against the live API. See the [roadmap](docs/roadmap.md).
+> endpoints) and confirmed deletions are implemented. Selected upstream write
+> contracts have been observed in a sandbox; full end-to-end live validation
+> remains incomplete. See the [roadmap](docs/roadmap.md).
 
 ## Design goals
 
@@ -30,8 +31,8 @@ ctrld-ai is not affiliated with Control D.
 Images for `linux/amd64` and `linux/arm64` are published on GHCR:
 `ghcr.io/kernaxis/ctrld-ai`. Tags: `latest` and `X.Y.Z`, `X.Y`, `X` for
 releases, `X.Y.Z-rc.N` for release candidates, `edge` for the main branch.
-While the repository is private, pulling needs
-`docker login ghcr.io` with a token that has `read:packages`.
+For a private GHCR package, authenticate with `docker login ghcr.io` using
+a token with `read:packages`.
 
 ```bash
 docker run -d --name ctrld-ai -p 127.0.0.1:8080:8080 \
@@ -103,7 +104,7 @@ Point your MCP client at `http://<host>:8080/mcp` with the header
 | `CONTROLD_API_TOKEN_READ` | — | Required. Read-only Control D API token (or `CONTROLD_API_TOKEN_READ_FILE`). |
 | `MCP_AUTH_TOKEN` | — | Required. Bearer token MCP clients must send, 32+ characters (or `MCP_AUTH_TOKEN_FILE`). |
 | `CONTROLD_API_TOKEN_WRITE` | — | Enables write tools when set (or `CONTROLD_API_TOKEN_WRITE_FILE`). |
-| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Also enables deletions, each confirmed in two steps. |
+| `CONTROLD_ENABLE_DESTRUCTIVE` | `false` | Also enables deletions, with user confirmation on supported clients or a two-step token fallback. |
 | `MCP_HOST` / `MCP_PORT` | `0.0.0.0` / `8080` | Listen address. |
 | `MCP_TRUSTED_PROXIES` | — | Reverse proxies whose `X-Forwarded-For` is believed in logs. |
 | `LOG_LEVEL` / `LOG_FORMAT` | `info` / `json` | Logging. |

@@ -9,14 +9,12 @@ the current decision.
 `CONTROLD_DISABLE_WRITE=true` ignores the token. There is no `ENABLE_WRITE`
 flag. Destructive operations need `CONTROLD_ENABLE_DESTRUCTIVE=true` on top.
 
-**Context.** The initial specification asked for an explicit write switch in
-addition to the WRITE token.
+**Context.** Deployments need an unambiguous write policy and a way to
+retain the WRITE token while disabling writes.
 
-**Rationale.** A WRITE token deployed without the switch has no purpose, and a
-switch without the token cannot work: the pair only adds a misconfiguration
-state. The opposite need, keeping the token in place while staying read-only,
-is covered by `CONTROLD_DISABLE_WRITE`. Destructive operations keep a separate
-opt-in because their blast radius differs from ordinary writes.
+**Rationale.** One enabling condition avoids inconsistent token/flag states.
+`CONTROLD_DISABLE_WRITE` provides a read-only override. Destructive operations
+keep a separate opt-in because their blast radius differs from ordinary writes.
 
 **Consequences.** Adding the WRITE token to a deployment is the decision to
 allow writes. Startup rejects destructive mode without active writes, and
@@ -28,9 +26,8 @@ reports a stray `CONTROLD_ENABLE_WRITE` instead of honoring it.
 key generated at startup. There is no setting to provide the key.
 
 **Rationale.** A configured key is one more secret to generate, store and
-rotate, for a need (several replicas sharing confirmations) that a
-single-replica deployment does not have. A token bound to the previewed state
-and valid for 5 minutes needs no persistence.
+rotate, while a five-minute token bound to the previewed state needs no
+persistence.
 
 **Consequences.** A restart between preview and confirmation means asking
 for a new preview. Several replicas need session affinity for the two calls,
@@ -82,8 +79,8 @@ separate stateless request. ChatGPT supports them (observed with protocol
 `2026-07-28`).
 
 **Rationale.** Every request is self-contained, so the server can restart or
-scale without breaking clients, and reverse proxies need no SSE settings. No
-planned feature requires a server-to-client request.
+scale without breaking clients, and reverse proxies need no SSE settings.
+The supported confirmation mechanism does not require server-to-client requests.
 
 **Consequences.** Tools use elicitation only through multi-round-trip
 requests, and only when the client declares it: destructive tools then ask
@@ -100,8 +97,7 @@ has a `-healthcheck` flag that the image uses as its `HEALTHCHECK`.
 
 **Rationale.** The server is one static binary that writes nothing: it needs
 CA certificates and a non-root user, not a shell or a package manager.
-Leaving them out shrinks the attack surface and keeps vulnerability scans
-quiet. Without a shell or `curl`, a probe has to live in the binary.
+Leaving them out shrinks the attack surface. Without a shell or `curl`, a probe has to live in the binary.
 
 **Consequences.** `docker exec … sh` is not available for debugging; use the
 logs, `get_server_info` and the health endpoints, or a debug sidecar.

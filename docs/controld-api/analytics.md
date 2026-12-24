@@ -1,6 +1,6 @@
 # Analytics API
 
-[Back to the study](README.md) · [Endpoint matrix](matrix.md)
+[Back to the API notes](README.md) · [Endpoint matrix](matrix.md)
 
 Source: the Control D Analytics API specification (apidog), retrieved
 2026-12-04, plus community usage.
@@ -149,5 +149,5 @@ No rate limits are documented.
 - `PUT`/`DELETE /v2/client/alias/{endpointId}/{clientId}` manage client aliases
   (64 UTF-8 characters max).
 
-The two delete operations are out of scope for ctrld-ai unless explicitly
-requested later; aliases fall under write tools (P7).
+The two delete operations are not exposed by ctrld-ai. Client alias management
+is not currently exposed either; see [tools](../tools.md) for available writes.
