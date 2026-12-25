@@ -2,3 +2,5 @@
 .env
 /ctrld-ai
 __pycache__/
+/third-party-licenses/
+secrets/

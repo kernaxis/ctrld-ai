@@ -186,6 +186,24 @@ class PublicationTests(TestCase):
                          ["linux/amd64 sha256:" + hashlib.sha256(f"{index_digest}:amd64".encode()).hexdigest(),
                           "linux/arm64 sha256:" + hashlib.sha256(f"{index_digest}:arm64".encode()).hexdigest()])
 
+    def test_published_platforms_skip_missing_latest_and_pin_edge(self):
+        registry = Registry({f"{self.GHCR}:edge": "edge"})
+        with patch.dict(publish.os.environ, {"GHCR_IMAGE": self.GHCR}, clear=True), \
+                patch.object(publish, "manifest", side_effect=registry.manifest), \
+                patch("builtins.print") as output:
+            publish.published_platforms()
+        rows = [call.args[0] for call in output.call_args_list if not call.kwargs]
+        self.assertEqual(rows, [
+            f"edge linux/{arch} {self.GHCR}@sha256:" + hashlib.sha256(f"edge:{arch}".encode()).hexdigest()
+            for arch in ("amd64", "arm64")
+        ])
+
+    def test_published_platforms_fail_on_registry_error(self):
+        with patch.dict(publish.os.environ, {"GHCR_IMAGE": self.GHCR}, clear=True), \
+                patch.object(publish, "manifest", side_effect=RuntimeError("registry unavailable")):
+            with self.assertRaisesRegex(RuntimeError, "registry unavailable"):
+                publish.published_platforms()
+
     def test_immutable_ghcr_only_and_duplicate_event(self):
         digest = "a" * 64
         registry = Registry({f"{self.GHCR}@sha256:{digest}": digest})

@@ -7,8 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.1.0]
+
 ### Added
 
+- Third-party license and notice files for the Go runtime and linked modules in both container architectures.
+- Private vulnerability reporting guidance and public installation examples.
+- Shared Grype image gate, replacing Trivy; Critical findings without a fix also block publication.
 - Write tools, when `CONTROLD_API_TOKEN_WRITE` is set: `create_custom_rules`,
   `update_custom_rule`, `create_rule_folder`, `update_rule_folder`,
   `set_profile_filter`, `set_profile_service`, `set_default_rule`,

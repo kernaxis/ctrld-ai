@@ -23,12 +23,21 @@ docker run -d --name "$name" --platform "$platform" --network none --read-only \
   -e MCP_AUTH_TOKEN=smoke-test-inbound-token-0123456789 \
   -e CONTROLD_API_TOKEN_READ=smoke-test-dummy-read-token \
   "$image" >/dev/null
-trap 'docker rm -f "$name" >/dev/null 2>&1 || true' EXIT
+license_dir=$(mktemp -d)
+trap 'docker rm -f "$name" >/dev/null 2>&1 || true; rm -rf "$license_dir"' EXIT
+docker cp "$name:/usr/share/licenses/ctrld-ai/." "$license_dir"
+test -s "$license_dir/LICENSE"
+test -s "$license_dir/third-party/manifest.txt"
+while read -r module version; do
+  test -n "$module" && test -n "$version"
+  find "$license_dir/third-party/$module" -maxdepth 1 -type f \
+    \( -name 'LICENSE*' -o -name 'COPYING*' \) -size +0c -print -quit | grep -q .
+done < "$license_dir/third-party/manifest.txt"
 
 for _ in $(seq 1 90); do
   status=$(docker inspect -f '{{.State.Health.Status}}' "$name")
   case "$status" in
-    healthy) echo "$platform: $actual, healthy"; exit 0 ;;
+    healthy) echo "$platform: $actual, licenses present, healthy"; exit 0 ;;
     unhealthy) break ;;
   esac
   sleep 1

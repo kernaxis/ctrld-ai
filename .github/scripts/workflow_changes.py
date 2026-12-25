@@ -25,12 +25,14 @@ def classify(paths):
             (path.endswith(".go") and not path.endswith("_test.go"))
             or path in {"Dockerfile", ".dockerignore", "go.mod", "go.sum", "LICENSE"}
             or path.startswith("deploy/")
+            or path in {"scripts/collect-licenses.sh", ".github/scripts/smoke_image.sh",
+                        ".github/workflows/ci.yml", ".github/workflows/release.yml"}
             for path in paths
         ),
         "go": any(path.endswith(".go") or path in {"go.mod", "go.sum"} for path in paths),
         "workflows": any(path.startswith(".github/workflows/") for path in paths),
         "release_contract": any(
-            path.startswith(".github/scripts/") or path == ".github/workflows/release.yml"
+            path.startswith(".github/scripts/") or path in {"scripts/collect-licenses.sh", ".github/workflows/release.yml"}
             for path in paths
         ),
     }

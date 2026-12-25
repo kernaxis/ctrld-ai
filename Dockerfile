@@ -12,6 +12,7 @@ RUN --mount=type=secret,id=proxy_ca \
     go mod download
 COPY cmd ./cmd
 COPY internal ./internal
+COPY scripts/collect-licenses.sh ./scripts/collect-licenses.sh
 ARG VERSION=dev
 ARG BUILD_DATE=unknown
 ARG TARGETOS
@@ -20,7 +21,8 @@ RUN --mount=type=cache,target=/go/pkg/mod \
     --mount=type=cache,target=/root/.cache/go-build \
     CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} go build -trimpath \
     -ldflags "-s -w -X 'main.version=${VERSION}' -X 'main.buildDate=${BUILD_DATE}'" \
-    -o /out/ctrld-ai ./cmd/ctrld-ai
+    -o /out/ctrld-ai ./cmd/ctrld-ai && \
+    sh ./scripts/collect-licenses.sh /out/ctrld-ai /out/third-party
 
 # distroless/static: CA certificates, tzdata and a nonroot user (65532), no
 # shell or package manager. The binary writes nothing to disk, so the image
@@ -31,6 +33,7 @@ LABEL org.opencontainers.image.title="ctrld-ai" \
       org.opencontainers.image.licenses="Apache-2.0"
 COPY --from=build /out/ctrld-ai /usr/local/bin/ctrld-ai
 COPY LICENSE /usr/share/licenses/ctrld-ai/LICENSE
+COPY --from=build /out/third-party /usr/share/licenses/ctrld-ai/third-party
 USER 65532:65532
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=5s --start-period=30s --start-interval=2s --retries=3 \

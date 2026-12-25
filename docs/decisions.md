@@ -78,8 +78,9 @@ an opaque state, and the client calls again with the answer, each call a
 separate stateless request. ChatGPT supports them (observed with protocol
 `2026-07-28`).
 
-**Rationale.** Every request is self-contained, so the server can restart or
-scale without breaking clients, and reverse proxies need no SSE settings.
+**Rationale.** Each MCP request is self-contained, so read-only clients can reconnect or
+scale without session state; reverse proxies need no SSE settings.
+The confirmation key is nevertheless per process, as described above.
 The supported confirmation mechanism does not require server-to-client requests.
 
 **Consequences.** Tools use elicitation only through multi-round-trip

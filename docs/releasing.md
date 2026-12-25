@@ -51,7 +51,7 @@ signed.
 | Resolve the source commit; refuse a tag that is not on `main` or that moved. | build |
 | Wait for `ci-success` and `security-success` on that commit. | build |
 | Build `linux/amd64` and `linux/arm64` once, with SBOM and provenance, and push the candidate by digest (no tag). | build |
-| Smoke-test each platform (version line, offline read-only start until healthy) and scan it with Trivy; a fixable HIGH or CRITICAL vulnerability stops here. | build |
+| Smoke-test each platform (version, notices, offline read-only start) and scan it with the shared Grype action. Critical or fixable High findings block according to the shared policy. | build |
 | Create or verify the tag (manual runs), publish `X.Y.Z` from the candidate digest, then create the GitHub Release (marked pre-release for `-rc` versions). | release |
 | Point `X.Y`, `X` and `latest` at the newest stable versions. | promote |
 
@@ -87,8 +87,10 @@ delete) and optionally `DOCKERHUB_REPOSITORY_NAME` (default
 `<username>/ctrld-ai`). Every tag is then copied by digest to both registries,
 and a run fails if they differ. Without the secrets, Docker Hub is skipped.
 
-A public Docker Hub repository makes the image public even while this
-repository is private.
+Docker Hub image visibility is independent of repository visibility. The
+public mirror is the default in the installation examples. Maintain its
+overview using the README and publish the versioned tag before switching
+the repository to public.
 
 ## Repository settings
 
@@ -97,8 +99,11 @@ These cannot be checked from the workflows and must be set once:
 - Branch protection on `main` requiring `ci-success` and `security-success`.
 - **Settings → Actions → General → Workflow permissions**: the workflow
   declares its own permissions; read-only default is fine.
-- After the first publication: the GHCR package should be linked to the
-  repository, and its visibility checked separately from the repository.
+- Link the GHCR package to this repository and make it public separately
+  when public registry access is intended.
+- When opening the repository, enable private vulnerability reporting
+  (see [security policy](../SECURITY.md)) and protect `main` using the required
+  checks above.
 
 ## Visibility and image signing
 
