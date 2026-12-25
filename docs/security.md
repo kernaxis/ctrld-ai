@@ -9,7 +9,7 @@ limits are. Settings are in [configuration](configuration.md).
 |----------|------------|
 | MCP clients → ctrld-ai | Static bearer token (`MCP_AUTH_MODE=token`), or an external gateway (`none`). |
 | Browsers → ctrld-ai | Cross-origin request rejection. |
-| ctrld-ai → Control D | Separate READ and WRITE API tokens, each bound to an HTTP client that only allows its own methods; writes only when the WRITE token is configured, deletions only with a separate opt-in and a two-step confirmation. |
+| ctrld-ai → Control D | Separate READ and WRITE API tokens, each bound to an HTTP client that only allows its own methods; writes only when the WRITE token is configured, deletions only with a separate opt-in and confirmation (user elicitation on supported clients, otherwise a two-step token). |
 | Operators → logs | Secrets are redacted on every output path; tool arguments are not logged. |
 
 ## Inbound authentication
@@ -156,9 +156,8 @@ billing or security settings. None of this is logged by ctrld-ai.
   **They are not signed.** They record which commit, workflow and build
   arguments produced the image, but anyone who can push to the registry
   could push different ones; they document an origin, they do not prove it.
-  Signing (Sigstore keyless) is planned once the repository is public: on a
-  private repository it would publish the repository name to a public
-  transparency log.
+  Keyless image signing is not yet implemented; see [visibility and image
+  signing](releasing.md#visibility-and-image-signing) for the disclosure implications.
 - Build arguments are recorded in the provenance: only `VERSION` and
   `BUILD_DATE` are passed, never a secret. A builder behind a
   TLS-intercepting proxy passes its CA as a build secret, which is not

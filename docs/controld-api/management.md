@@ -1,6 +1,6 @@
 # Management API
 
-[Back to the study](README.md) · [Endpoint matrix](matrix.md)
+[Back to the API notes](README.md) · [Endpoint matrix](matrix.md)
 
 ## Transport
 
@@ -90,8 +90,8 @@ Documented bounds include up to 10,000 custom rules per account and the latest
 - `reported` (controld-mcp): a status-only update
   `PUT /profiles/{id}/rules/{hostname}` with `{"status": 0|1}` keeps the rule's
   action; restating `do` on a redirect rule is rejected with `400 40003`.
-- Community clients refuse HTTP redirects: following one could replay a write
-  body or `X-Force-Org-Id` to another host. ctrld-ai should do the same.
+- ctrld-ai refuses HTTP redirects: following one could replay a write body
+  or `X-Force-Org-Id` to another host.
 - `reported` (controld-manager-ha): `PUT /devices/{id}` takes `profile_id` and
   `profile_id2`, not the `profile` and `profile2` keys of reads, and answers
   `200` for keys it does not act on. `profile_id2=-1` removes the second

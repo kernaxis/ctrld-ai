@@ -98,14 +98,14 @@ These cannot be checked from the workflows and must be set once:
 - **Settings → Actions → General → Workflow permissions**: the workflow
   declares its own permissions; read-only default is fine.
 - After the first publication: the GHCR package should be linked to the
-  repository, and its visibility checked (see below).
+  repository, and its visibility checked separately from the repository.
 
-## Before making the repository public
+## Visibility and image signing
 
-- Sweep the whole history, not only the last commit, for credentials and
-  account data.
-- Check the GHCR package visibility separately: it does not necessarily
-  follow the repository's.
-- Review past workflow logs and artifacts, which become visible too.
-- Add image signatures (Sigstore keyless), deferred until then because they
-  publish the repository name to a public transparency log.
+Repository and registry visibility are independent. Changing repository
+visibility can expose historical commits, workflow logs and artifacts;
+review those for credentials and account data before any public transition.
+
+Images currently include SBOM and provenance, but not Sigstore signatures.
+Keyless signing would expose the repository identity in a public transparency
+log; see the [roadmap](roadmap.md).
