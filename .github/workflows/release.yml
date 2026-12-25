@@ -68,7 +68,9 @@ jobs:
           fetch-depth: 0
 
       - name: Preserve publication scripts
-        run: cp -R .github/scripts "$RUNNER_TEMP/image-scripts"
+        run: |
+          cp -R .github/scripts "$RUNNER_TEMP/image-scripts"
+          cp scripts/collect-licenses.sh "$RUNNER_TEMP/image-scripts/collect-licenses.sh"
 
       - name: Resolve source revision
         run: python3 "$RUNNER_TEMP/image-scripts/release_source.py" resolve

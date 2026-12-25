@@ -4,11 +4,17 @@ import subprocess
 import tempfile
 import unittest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "collect-licenses.sh"
+ROOT = Path(__file__).resolve().parent
+# Release validation executes a trusted copy of the test suite, not the
+# checkout of an older release tag. Keep the collector beside those tests.
+SCRIPT = ROOT / "collect-licenses.sh"
+if not SCRIPT.is_file():
+    SCRIPT = ROOT.parents[1] / "scripts" / "collect-licenses.sh"
 
 
 class CollectLicensesTest(unittest.TestCase):
     def setUp(self):
+        self.assertTrue(SCRIPT.is_file(), f"Missing license collector: {SCRIPT}")
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
