@@ -167,16 +167,33 @@ jobs:
           cache-from: type=gha,scope=docker-${{ env.CHANNEL }}
           cache-to: type=gha,mode=max,scope=docker-${{ env.CHANNEL }}
 
-      - name: Smoke-test and scan the candidate on both platforms
+      - name: Pull and smoke-test exact candidate platforms
+        id: local_candidate
         env:
           CANDIDATE_DIGEST: ${{ steps.candidate.outputs.digest }}
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy
         run: |
+          set -euo pipefail
           python3 "$RUNNER_TEMP/image-scripts/publish_image.py" candidate-platforms > "$RUNNER_TEMP/platform-digests"
           while read -r platform digest; do
-            bash "$RUNNER_TEMP/image-scripts/smoke_image.sh" "$GHCR_IMAGE@$digest" "$platform" "ctrld-ai $VERSION (built $BUILD_DATE)"
-            bash "$RUNNER_TEMP/image-scripts/scan_image.sh" "$GHCR_IMAGE@$digest"
+            ref="$GHCR_IMAGE@$digest"
+            docker pull --platform "$platform" "$ref"
+            read -r actual id <<< "$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$ref")"
+            [[ "$actual" == "$platform" && "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            bash "$RUNNER_TEMP/image-scripts/smoke_image.sh" "$id" "$platform" "ctrld-ai $VERSION (built $BUILD_DATE)"
+            echo "${platform#linux/}=$id" >> "$GITHUB_OUTPUT"
           done < "$RUNNER_TEMP/platform-digests"
+      - name: Scan candidate amd64
+        if: always() && !cancelled() && steps.local_candidate.outputs.amd64 != ''
+        uses: kernaxis/ci-actions/grype@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
+        with:
+          image: ${{ steps.local_candidate.outputs.amd64 }}
+          artifact-name: grype-release-amd64
+      - name: Scan candidate arm64
+        if: always() && !cancelled() && steps.local_candidate.outputs.arm64 != ''
+        uses: kernaxis/ci-actions/grype@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
+        with:
+          image: ${{ steps.local_candidate.outputs.arm64 }}
+          artifact-name: grype-release-arm64
 
       - name: Login to Docker Hub
         if: env.DOCKERHUB_IMAGE != '' && env.CHANNEL == 'edge'

@@ -1,12 +1,14 @@
 # Deployment
 
-ctrld-ai is one stateless process: it keeps nothing on disk and needs no
-database. Run several replicas behind a load balancer if you like; each one
-holds only an in-memory catalog cache.
+ctrld-ai keeps nothing on disk and needs no database. The MCP transport is
+stateless, but replicas have independent catalog caches and confirmation
+keys. For destructive tools, route both confirmation rounds to the same
+replica, or use one replica; a restart requires a new preview.
 
 ## Image
 
-`ghcr.io/kernaxis/ctrld-ai`, for `linux/amd64` and `linux/arm64`.
+[Docker Hub](https://hub.docker.com/r/kernaxis/ctrld-ai) (`kernaxis/ctrld-ai`) and
+GHCR (`ghcr.io/kernaxis/ctrld-ai`), for `linux/amd64` and `linux/arm64`.
 
 | Tag | Moves? | Content |
 |-----|--------|---------|
@@ -21,8 +23,9 @@ Pin `X.Y.Z` (or a digest) in production and upgrade deliberately. The image
 runs as uid `65532`, exposes port `8080`, and its `HEALTHCHECK` runs
 `ctrld-ai -healthcheck`.
 
-While the repository is private, the package is private too: log in with a
-GitHub token that has the `read:packages` scope.
+The example uses Docker Hub, which permits public pulls. GHCR package
+visibility is independent of the GitHub repository. If the GHCR package
+is private, log in with a GitHub token that has the `read:packages` scope.
 
 ```bash
 echo "$GHCR_TOKEN" | docker login ghcr.io -u <github-user> --password-stdin
@@ -52,6 +55,7 @@ Prefer files to environment variables: `MCP_AUTH_TOKEN_FILE`,
 [configuration](configuration.md#secrets-from-files)). A secret passed as a
 variable is visible to anyone who can run `docker inspect`.
 
+Keep secret files outside Git (the example `secrets/` directory is ignored).
 With Compose outside Swarm, secret files are bind-mounted with their host
 owner and mode, which `uid`, `gid` and `mode` in the Compose file do not
 change. Make them readable by uid `65532`:
@@ -65,10 +69,13 @@ On Kubernetes, mount a Secret as a volume and set `fsGroup: 65532` (or
 
 ## Compose
 
-[deploy/compose.yaml](../deploy/compose.yaml) runs the latest release on
-`127.0.0.1:8080` with file-based secrets:
+[deploy/compose.yaml](../deploy/compose.yaml) pins the intended first release
+(`kernaxis/ctrld-ai:0.1.0`) on `127.0.0.1:8080` with file-based secrets. Use
+`CTRLD_AI_IMAGE=kernaxis/ctrld-ai:edge` for evaluation before that tag is
+published, or set `CTRLD_AI_IMAGE` to another versioned registry reference:
 
 ```bash
+cd deploy
 mkdir -p secrets
 openssl rand -hex 32 > secrets/mcp_auth_token
 printf '%s\n' '<read-only Control D API token>' > secrets/controld_read_token

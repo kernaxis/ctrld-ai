@@ -28,29 +28,31 @@ ctrld-ai is not affiliated with Control D.
 
 ## Run with Docker
 
-Images for `linux/amd64` and `linux/arm64` are published on GHCR:
-`ghcr.io/kernaxis/ctrld-ai`. Tags: `latest` and `X.Y.Z`, `X.Y`, `X` for
-releases, `X.Y.Z-rc.N` for release candidates, `edge` for the main branch.
-For a private GHCR package, authenticate with `docker login ghcr.io` using
-a token with `read:packages`.
+Images for `linux/amd64` and `linux/arm64` are published to
+[Docker Hub](https://hub.docker.com/r/kernaxis/ctrld-ai) and GHCR
+(`ghcr.io/kernaxis/ctrld-ai`). Use a versioned tag for stable deployments.
+The first stable release is planned as `0.1.0`; until it is published, use
+`edge` for evaluation. GHCR access is configured separately from GitHub
+repository visibility. See [deployment](docs/deployment.md#image).
 
 ```bash
+export MCP_AUTH_TOKEN="$(openssl rand -hex 32)"
 docker run -d --name ctrld-ai -p 127.0.0.1:8080:8080 \
   --read-only --cap-drop ALL --security-opt no-new-privileges \
-  -e MCP_AUTH_TOKEN="$(openssl rand -hex 32)" \
+  -e MCP_AUTH_TOKEN \
   -e CONTROLD_API_TOKEN_READ="<read-only Control D API token>" \
-  ghcr.io/kernaxis/ctrld-ai:latest
+  kernaxis/ctrld-ai:0.1.0
 ```
 
 ### Docker Compose
 
-Minimal `compose.yaml`, with the tokens in a `.env` file next to it
+Minimal `compose.yaml` (use `edge` instead of `0.1.0` until the first release), with the tokens in a `.env` file next to it
 (`MCP_AUTH_TOKEN=...` and `CONTROLD_API_TOKEN_READ=...`, one per line):
 
 ```yaml
 services:
   ctrld-ai:
-    image: ghcr.io/kernaxis/ctrld-ai:latest
+    image: kernaxis/ctrld-ai:0.1.0
     restart: unless-stopped
     ports:
       - "127.0.0.1:8080:8080"
@@ -126,4 +128,4 @@ The complete reference, with validation rules, is in
 
 ## License
 
-[Apache License 2.0](LICENSE)
+[Apache License 2.0](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md) for bundled components and [security reporting](SECURITY.md).

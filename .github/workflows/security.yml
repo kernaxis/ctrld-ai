@@ -92,23 +92,42 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
-      - name: Scan latest and edge on both platforms
-        env:
-          TRIVY_CACHE_DIR: ${{ runner.temp }}/trivy
+      - name: Pull existing published platforms
+        id: published
         run: |
-          image="ghcr.io/${GITHUB_REPOSITORY,,}"
-          status=0
-          for tag in latest edge; do
-            if ! docker buildx imagetools inspect "$image:$tag" >/dev/null 2>&1; then
-              echo "$image:$tag is not published yet; skipping."
-              continue
-            fi
-            for platform in linux/amd64 linux/arm64; do
-              docker pull --quiet --platform "$platform" "$image:$tag"
-              bash .github/scripts/scan_image.sh "$image:$tag" || status=1
-            done
-          done
-          exit "$status"
+          set -euo pipefail
+          export GHCR_IMAGE="ghcr.io/${GITHUB_REPOSITORY,,}"
+          python3 .github/scripts/publish_image.py published-platforms > "$RUNNER_TEMP/published-platforms"
+          while read -r tag platform ref; do
+            docker pull --platform "$platform" "$ref"
+            read -r actual id <<< "$(docker image inspect --format '{{.Os}}/{{.Architecture}} {{.Id}}' "$ref")"
+            [[ "$actual" == "$platform" && "$id" =~ ^sha256:[0-9a-f]{64}$ ]]
+            echo "${tag}_${platform#linux/}=$id" >> "$GITHUB_OUTPUT"
+          done < "$RUNNER_TEMP/published-platforms"
+      - name: Scan latest amd64
+        if: always() && !cancelled() && steps.published.outputs.latest_amd64 != ''
+        uses: kernaxis/ci-actions/grype@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
+        with:
+          image: ${{ steps.published.outputs.latest_amd64 }}
+          artifact-name: grype-latest-amd64
+      - name: Scan latest arm64
+        if: always() && !cancelled() && steps.published.outputs.latest_arm64 != ''
+        uses: kernaxis/ci-actions/grype@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
+        with:
+          image: ${{ steps.published.outputs.latest_arm64 }}
+          artifact-name: grype-latest-arm64
+      - name: Scan edge amd64
+        if: always() && !cancelled() && steps.published.outputs.edge_amd64 != ''
+        uses: kernaxis/ci-actions/grype@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
+        with:
+          image: ${{ steps.published.outputs.edge_amd64 }}
+          artifact-name: grype-edge-amd64
+      - name: Scan edge arm64
+        if: always() && !cancelled() && steps.published.outputs.edge_arm64 != ''
+        uses: kernaxis/ci-actions/grype@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
+        with:
+          image: ${{ steps.published.outputs.edge_arm64 }}
+          artifact-name: grype-edge-arm64
   finding-issues:
     if: always() && github.ref == 'refs/heads/main'
     needs: [workflows, go-vulnerabilities]

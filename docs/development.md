@@ -66,9 +66,8 @@ CTRLD_AI_LIVE_WRITE=1 CONTROLD_API_TOKEN_READ=<read token> CONTROLD_API_TOKEN_WR
   `.github/scripts/workflow_changes.py` and run in full nightly.
 - On pull requests that change the image inputs, `CI` also builds the image
   for both architectures, smoke-tests it (`.github/scripts/smoke_image.sh`:
-  version line, then an offline, read-only start until healthy) and scans it
-  with Trivy (`.github/scripts/scan_image.sh`). No registry credential is
-  involved.
+  version line, then an offline, read-only start until healthy) and scans the local image with the shared Grype action. The smoke test
+  checks the bundled license files as well. No registry credential is involved.
 - `Release` (`.github/workflows/release.yml`) publishes images; see
   [releasing](releasing.md). Its scripts in `.github/scripts/` have unit tests
   (`python3 -m unittest discover -s .github/scripts -p 'test_*.py'`), run by

@@ -72,6 +72,18 @@ def candidate_platforms():
         print(f"{platform[0]}/{platform[1]} {child_digest}")
 
 
+def published_platforms():
+    """Resolve each existing moving tag to its immutable platform manifests."""
+    image = os.environ["GHCR_IMAGE"]
+    for tag in ("latest", "edge"):
+        record = manifest(f"{image}:{tag}", missing_ok=True)
+        if record is None:
+            print(f"{image}:{tag} is not published yet; skipping.", file=sys.stderr)
+            continue
+        for (os_name, architecture), digest in sorted(platform_digests(record).items()):
+            print(f"{tag} {os_name}/{architecture} {image}@{digest}")
+
+
 def verify_identity(image, digest):
     expected = {"org.opencontainers.image.version": os.environ["VERSION"],
                 "org.opencontainers.image.revision": os.environ["REVISION"]}
@@ -199,4 +211,4 @@ def promote():
 
 
 if __name__ == "__main__":
-    {"immutable": immutable, "promote": promote, "candidate-platforms": candidate_platforms}[sys.argv[1]]()
+    {"immutable": immutable, "promote": promote, "candidate-platforms": candidate_platforms, "published-platforms": published_platforms}[sys.argv[1]]()

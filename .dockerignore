@@ -1,9 +1,11 @@
-# Only go.mod, go.sum, cmd/, internal/ and LICENSE are copied into the image.
+# Allow only the build inputs and project license.
 *
 !go.mod
 !go.sum
 !cmd/
 !internal/
 !LICENSE
+!scripts/
+!scripts/collect-licenses.sh
 internal/**/testdata/
 **/*_test.go

@@ -14,7 +14,7 @@ name: ctrld-ai
 
 services:
   ctrld-ai:
-    image: ghcr.io/kernaxis/ctrld-ai:latest
+    image: ${CTRLD_AI_IMAGE:-kernaxis/ctrld-ai:0.1.0}
     restart: unless-stopped
     # In-flight requests get up to 15 seconds to finish on SIGTERM.
     stop_grace_period: 20s
