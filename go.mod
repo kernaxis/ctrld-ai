@@ -3,7 +3,7 @@ module github.com/kernaxis/ctrld-ai
 go 1.26.12
 
 require (
-	github.com/modelcontextprotocol/go-sdk v1.9.0
+	github.com/modelcontextprotocol/go-sdk v1.9.1
 	golang.org/x/time v0.16.0
 )
 
