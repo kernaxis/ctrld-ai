@@ -45,12 +45,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
       - name: Lint and audit workflows
-        uses: kernaxis/ci-actions/workflow-lint@4c73aaf504f009b51ae37c1b46e948b448e957eb # v0.1.0
+        uses: kernaxis/ci-actions/workflow-lint@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
         with:
           actionlint: ${{ github.event_name != 'schedule' }}
           github-token: ${{ github.token }}
@@ -64,12 +64,12 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
       - name: Scan reachable Go vulnerabilities
-        uses: kernaxis/ci-actions/govulncheck@4c73aaf504f009b51ae37c1b46e948b448e957eb # v0.1.0
+        uses: kernaxis/ci-actions/govulncheck@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
         with:
           report: ${{ github.ref == 'refs/heads/main' }}
   # New CVEs appear without commits: rescan the published moving tags daily.
@@ -87,7 +87,7 @@ jobs:
         with:
           persist-credentials: false
       - name: Login to GitHub Container Registry
-        uses: docker/login-action@81c6f93d4bc991e510b342a00b419b3bb4efc5c6 # v4.7.0
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -141,7 +141,7 @@ jobs:
       cancel-in-progress: false
     steps:
       - name: Reconcile finding issues
-        uses: kernaxis/ci-actions/security-issues-sync@4c73aaf504f009b51ae37c1b46e948b448e957eb # v0.1.0
+        uses: kernaxis/ci-actions/security-issues-sync@9d6f20ba750a57b1aa1bb2a4de4e0b469e7384bf # v0.2.0
   security-success:
     if: always()
     needs: [changes, release-contract, workflows, go-vulnerabilities]
